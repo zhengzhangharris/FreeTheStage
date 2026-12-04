@@ -1,9 +1,8 @@
-// Agent brains. Each agent asks a model (OpenAI by default, Claude optional) for a decision that follows the referee's
+// Agent brains. Each agent asks a model (OpenAI) for a decision that follows the referee's
 // protocol: in its proposing turn an agent returns {pass, price, reason}; as the responder it returns {accept, reason}.
 // The guardrail (delegation range) is enforced here in code and always wins over the model.
 // Runs in node (server) and in the browser (offline mode with scriptedModel), so both follow the same protocol code.
 (function () {
-const CLAUDE_MODEL = 'claude-haiku-5-5';
 const STYLE = {
   hard: 'You are tough: you barely move until the very end.',
   soft: 'You are kind: you make fair offers early.',
@@ -52,21 +51,6 @@ function openaiModel(key, model) {
     const out = j.output?.find(o => o.type === 'message')?.content?.find(c => c.type === 'output_text');
     if (!out) throw new Error('no decision returned (refusal or token limit)');
     return { ...JSON.parse(out.text), source: model };
-  };
-}
-
-function claudeModel(client) {
-  return async ({ system, prompt, schema = SCHEMA }) => {
-    const res = await client.messages.create({
-      model: CLAUDE_MODEL,
-      max_tokens: 2000,
-      system,
-      messages: [{ role: 'user', content: prompt }],
-      output_config: { effort: 'low', format: { type: 'json_schema', schema } },
-    });
-    if (res.stop_reason !== 'end_turn') throw new Error('model stopped: ' + res.stop_reason);
-    const out = JSON.parse(res.content.find(b => b.type === 'text').text);
-    return { ...out, source: CLAUDE_MODEL };
   };
 }
 
@@ -169,7 +153,7 @@ async function playRound({ brief, rules, round, me, rivals, history = [], agents
   return ev;
 }
 
-const api = { guard, playRound, sellerProposes, openaiModel, claudeModel, scriptedModel };
+const api = { guard, playRound, sellerProposes, openaiModel, scriptedModel };
 if (typeof module === 'object' && module.exports) module.exports = api;
 else globalThis.Agents = api;
 })();

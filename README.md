@@ -78,7 +78,6 @@ Live agents on Hedera testnet:
 ## Libraries and starter kits
 
 - [OpenAI API](https://developers.openai.com/api/docs) (Responses API with structured outputs, called with plain `fetch`, no SDK): the model behind each agent's offers (default `gpt-6-luna`).
-- [Anthropic TypeScript/JS SDK](https://github.com/anthropics/anthropic-sdk-typescript) (`@anthropic-ai/sdk`): optional alternative model provider for the agents (Claude), used only when no OpenAI key is set.
 - [Hashgraph Online standards SDK](https://github.com/hashgraph-online/standards-sdk) (`@hashgraphonline/standards-sdk`, `HCS14Client.createDidWithUaid`) with the [Hiero DID registrar](https://github.com/hiero-ledger/hiero-did-sdk-js) (`@hiero-did-sdk/registrar`): the agents' HCS-14 identities.
 - [Hedera Agent Kit](https://github.com/hashgraph/hedera-agent-kit-js) v4 (`@hashgraph/hedera-agent-kit`, core token + consensus plugins, `AgentMode.AUTONOMOUS`): the execution layer for native Hedera actions. `src/kit.js` gives the referee and each agent a `HederaAgentAPI` signed by its own account; the decision log uses `submit_topic_message_tool` and the contract NFT uses the token tools. The GPT agents and the guardrail still decide what to bid; contract calls stay on ethers because Agent Kit has no generic contract-call tool.
 - [Hiero JavaScript SDK](https://github.com/hiero-ledger/hiero-sdk-js) (`@hiero-ledger/sdk`): the client Agent Kit signs with; it also creates the agents' testnet accounts and the DID clients.
@@ -118,6 +117,6 @@ Redeploy: copy `.env.example` to `.env`, fill in your testnet account, then run 
 
 ## AI usage
 
-Two different things, not to be confused: **Claude is the coding assistant** we used to build this project (logged in AI_USAGE.md). **The agents inside the game decide with an OpenAI model** (Claude optional), called from the local server.
+Two different things, not to be confused: **Claude is the coding assistant** we used to build this project (logged in AI_USAGE.md). **The agents inside the game decide with an OpenAI model**, called from the local server; without an OpenAI key the server uses the scripted agents.
 
 See [AI_USAGE.md](AI_USAGE.md).

@@ -6,7 +6,6 @@
     "test": "node --test"
   },
   "dependencies": {
-    "@anthropic-ai/sdk": "^1.17.0",
     "@hashgraph/hedera-agent-kit": "^4.2.0",
     "@hashgraphonline/standards-sdk": "^0.1.192",
     "@hiero-did-sdk/registrar": "^0.1.8",

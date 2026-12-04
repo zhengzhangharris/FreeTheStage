@@ -1,8 +1,8 @@
-// Local agent server: serves the page and runs the agents' decisions (OpenAI with OPENAI_API_KEY, or Claude with ANTHROPIC_API_KEY).
+// Local agent server: serves the page and runs the agents' decisions (OpenAI with OPENAI_API_KEY; scripted agents without it).
 const http = require('node:http');
 const fs = require('node:fs');
 const path = require('node:path');
-const { playRound, openaiModel, claudeModel, scriptedModel } = require('./src/agents.js');
+const { playRound, openaiModel, scriptedModel } = require('./src/agents.js');
 const { decisionLog } = require('./src/hcs.js');
 const { contractNft } = require('./src/hts.js');
 const ids = require('./src/agent-ids.js');
@@ -14,10 +14,6 @@ let model = scriptedModel, AI = 'scripted (no model key in .env)';
 if (process.env.OPENAI_API_KEY) {
   AI = process.env.OPENAI_MODEL || 'gpt-6-luna';
   model = openaiModel(process.env.OPENAI_API_KEY, AI);
-} else if (process.env.ANTHROPIC_API_KEY) {
-  const Anthropic = require('@anthropic-ai/sdk');
-  model = claudeModel(new Anthropic());
-  AI = 'claude-haiku-5-5';
 }
 const hcs = decisionLog(), chain = makeChain(), nft = chain && contractNft();
 const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8' };
