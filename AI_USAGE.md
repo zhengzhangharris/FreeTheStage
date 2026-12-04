@@ -15,5 +15,6 @@ AI tools used: **Claude (Claude Code / Claude projects)**.
 | .env.example template for Hedera testnet | Claude drafted from spec | Mark: spec, fills in .env locally |
 | Hedera testnet deploy (scripts/deploy.sh, README Deployments) | Claude ran the deploy and wrote the script from spec | Mark: testnet account, spec, review |
 | Wallet connect + sealed valuation on Hedera (src/chain.js, index.html) | Claude drafted code from spec and tested it on testnet | Mark: spec, testnet account, review |
+| commitFor + one-tx open() in Mechanism.sol, tests | Claude drafted code from spec | Mark: spec, review |
 
 Specs and prompts that directed the AI are kept in `docs/`.

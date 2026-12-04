@@ -72,4 +72,19 @@ contract MechanismTest {
         vm.expectRevert(bytes("not a party"));
         m.commit(id2, bytes32(uint256(1)));
     }
+
+    function test_refereeCommitsForStandIn() public {
+        uint256 id2 = m.create(seller, buyer, Mechanism.Rules(3, 0, 500, 10));
+        m.commitFor(id2, buyer, bytes32(uint256(7)));
+        require(m.get(id2).buyerCommit == bytes32(uint256(7)), "stored");
+        vm.prank(seller);
+        vm.expectRevert(bytes("not referee"));
+        m.commitFor(id2, seller, bytes32(uint256(8)));
+    }
+
+    function test_openSealsBothInOneCall() public {
+        uint256 id2 = m.open(seller, buyer, Mechanism.Rules(3, 0, 500, 10), bytes32(uint256(1)), bytes32(uint256(2)));
+        Mechanism.Negotiation memory n = m.get(id2);
+        require(n.referee == address(this) && n.sellerCommit == bytes32(uint256(1)) && n.buyerCommit == bytes32(uint256(2)), "open");
+    }
 }

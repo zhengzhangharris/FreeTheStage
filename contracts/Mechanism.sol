@@ -37,12 +37,19 @@ contract Mechanism {
     event Settled(uint256 indexed id, bool deal, uint256 price, bytes1 sellerGrade, bytes1 buyerGrade);
     event Revealed(uint256 indexed id, address indexed party, uint256 value);
 
-    function create(address seller, address buyer, Rules calldata rules) external returns (uint256 id) {
+    function create(address seller, address buyer, Rules calldata rules) public returns (uint256 id) {
         require(rules.minPrice <= rules.maxPrice && rules.rounds > 0, "bad rules");
         id = ++count;
         Negotiation storage n = negotiations[id];
         (n.referee, n.seller, n.buyer, n.rules) = (msg.sender, seller, buyer, rules);
         emit Created(id, seller, buyer, rules);
+    }
+
+    /// create + both sealed envelopes in one tx (the referee seals for agent stand-ins)
+    function open(address seller, address buyer, Rules calldata rules, bytes32 sellerCommit, bytes32 buyerCommit) external returns (uint256 id) {
+        id = create(seller, buyer, rules);
+        _commit(id, seller, sellerCommit);
+        _commit(id, buyer, buyerCommit);
     }
 
     function get(uint256 id) external view returns (Negotiation memory) {
@@ -54,16 +61,21 @@ contract Mechanism {
     }
 
     function commit(uint256 id, bytes32 c) external {
+        _commit(id, msg.sender, c);
+    }
+
+    function commitFor(uint256 id, address party, bytes32 c) external {
+        require(msg.sender == negotiations[id].referee, "not referee");
+        _commit(id, party, c);
+    }
+
+    function _commit(uint256 id, address party, bytes32 c) private {
         Negotiation storage n = negotiations[id];
         require(!n.settled, "settled");
-        if (msg.sender == n.seller) {
-            require(n.sellerCommit == 0, "committed");
-            n.sellerCommit = c;
-        } else if (msg.sender == n.buyer) {
-            require(n.buyerCommit == 0, "committed");
-            n.buyerCommit = c;
-        } else revert("not a party");
-        emit Committed(id, msg.sender, c);
+        if (party == n.seller && n.sellerCommit == 0) n.sellerCommit = c;
+        else if (party == n.buyer && n.buyerCommit == 0) n.buyerCommit = c;
+        else revert(party == n.seller || party == n.buyer ? "committed" : "not a party");
+        emit Committed(id, party, c);
     }
 
     function settle(uint256 id, bool deal, uint256 price, bytes1 sellerGrade, bytes1 buyerGrade) external {
