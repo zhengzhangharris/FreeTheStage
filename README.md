@@ -12,11 +12,11 @@ You pick a champ, an item and your prices (dream price and walk-away line). A so
 
 **Your own loot.** Besides the preset items you can sell your own: a name, a short description, details and a photo. The page shrinks the photo to a JPEG of at most 512 px and 300 KB; the local server stores it under `uploads/<sha256>.jpg` (gitignored) and serves it back. The agents see the name, description and details in their prompts, and the rules card and deal contract show the item.
 
-**Clauses before price.** Each deal carries clauses (by default "Shipping included" and "Returns allowed"; add up to 6). Each party picks YES, NO or DON'T CARE per clause, and the referee settles every clause before any price talk (`src/clauses.js`): the same pick, or a pick against DON'T CARE, fixes the clause; DON'T CARE on both sides takes the clause default (NO); YES against NO is announced as "no deal possible" and nobody negotiates unless a party changes its pick. In DUEL each party's picks stay hidden until the referee resolves them. In ARENA the matched agents' owners pick at random: agents that clash with you leave the match, and where you don't care the majority of the remaining agents decides. The agents then negotiate only the price, with the fixed clauses in their prompts; the verdict and the contract list each clause with what each side wanted.
+**Clauses before price.** Each deal carries clauses (by default "Shipping included" and "Returns allowed"; add up to 6). Each party picks YES, NO or DON'T CARE per clause, and the referee settles every clause before any price talk (`src/clauses.js`): the same pick, or a pick against DON'T CARE, fixes the clause; DON'T CARE on both sides takes the clause default (NO); YES against NO is announced as "no deal possible" and nobody negotiates unless a party changes its pick. Each side's picks stay sealed on the server until the referee resolves them. Buyers that clash with the seller's picks are not matched, and where the seller doesn't care, the majority of the matched buyers decides (the offline demo's made-up rivals pick at random). The agents then negotiate only the price, with the fixed clauses in their prompts; the verdict and the contract list each clause with what each side wanted.
 
 **Connect your own agent.** The built-in GPT agent is the default. In step 1 you can instead paste your own agent's endpoint (HTTPS, or `http://localhost` on the server's machine) with an optional display name and HCS-14 UAID. Each move the local server POSTs it the same JSON context the built-in agents decide from (role, protocol, round, history, its own private range, the item and the fixed clauses) and expects `{action, price, reason}` within 8 s; a timeout or an invalid reply hands that move to the built-in agent and the log says so. The guardrails apply exactly as for the built-in agents. Protocol: [docs/agent-protocol.md](docs/agent-protocol.md); a working example with no dependencies: `node examples/my-agent.js`.
 
-**Two modes.** **ARENA**: you brief one agent and it negotiates against rival agents the exchange matches for you. **DUEL**: two real people share one device. Party A (seller) picks the item and sets a dream price and walk-away floor; a hand-over screen hides A's numbers; Party B (buyer) picks a champ and sets a dream price and maximum. The solver builds the rules and hidden benchmark from both real briefs, each agent seals its owner's envelope from its own account, and the two agents negotiate live. Either side can accept the other's latest price, and code blocks any accept outside that owner's range. Neither side's numbers appear again until the envelopes are opened on the contract screen.
+**One login per device, sealed orders, matching on the server.** Each person logs in on their own browser or phone with a handle and a champ (a placeholder for Moment login: the server issues an httpOnly session cookie and keeps users in `data/users.json`, gitignored; every browser profile or incognito window is a separate user). After login the page shows the space: how many candidates are in it (sellers and buyers with a sealed order) and the public loot cards. A seller lists loot (photo, name, description, details are public) and seals a dream price, a walk-away line, clause picks, the referee's goal and the agent's brain; a buyer picks a loot card and seals a dream price, a maximum, clause picks and the brain. Sealed numbers, clause picks and agent endpoints only go to the server, and no API returns another user's private data (`test/space.test.js` runs the server with two users and checks every JSON response). The referee matches a listing 10 s after its first bid, or when the seller presses START NOW: buyers whose sealed max reaches the seller's walk-away and whose clause picks don't clash. One matched buyer is a duel, several are an auction; it is the same flow. Only matched counterparts walk on stage; the others keep waiting with the live count. The negotiation runs on the server; each browser replays the rounds from its own side (the other side's guardrail details are stripped) and sees the benchmark, the verdict and the contract once the game is over and the envelopes are opened on-chain. **Demo candidates** (a button in the space) add bot users that list loot and bid on yours, so one tester can play alone. Without the server, `index.html` stays an offline scripted demo against made-up rivals.
 
 ## How to run it
 
@@ -30,31 +30,33 @@ Live agents on Hedera testnet:
 4. `node scripts/create-topic.js`: creates the HCS topic for the decision log and writes `HCS_TOPIC_ID` into `.env`.
 5. `node scripts/create-nft.js`: creates the HTS NFT collection for deal contracts through Hedera Agent Kit and writes `HTS_NFT_TOKEN_ID` into `.env`.
 6. `node scripts/register-agents.js`: gives each agent and the referee an HCS-14 identity and writes the public IDs into `src/agent-ids.js` (already done for our testnet accounts).
-7. `node server.js`, then open http://localhost:8000. The badge at the top says `LIVE AGENTS · <model> · HEDERA` when everything is connected.
+7. `node server.js`, then open http://localhost:8000. The badge at the top says `LIVE AGENTS · <model> · HEDERA` when everything is connected. The server listens on all interfaces and prints a `same Wi-Fi: http://<LAN IP>:8000` address: open it on a phone on the same network to join as a second user (or use a second browser profile / an incognito window on the same machine).
 
-`npm test` runs the guardrail and judge tests; `forge test` runs the contract tests.
+`npm test` runs the agent, guardrail, clause, terms, judge and two-user privacy tests; `forge test` runs the contract tests.
 
 ## Architecture
 
 ```
  browser (index.html)                      local server (server.js)                       Hedera testnet
  ─────────────────────                     ────────────────────────                       ──────────────
- pick champ, item, prices                  
- solver.js → public rules + hidden         
- benchmark                                 
- TOSS ──── POST /api/open ───────────────▶ onchain.js: each agent signs with its own ──▶  Mechanism v7 (EVM)
+ log in (handle + champ) ─ POST /api/login ▶ space.js: users, session cookie
+ the space ─────────── GET /api/space, /me ▶ counts + public loot cards only
+ sell / bid ─── POST /api/sell, /api/bid ──▶ sealed orders stay on the server
+                                           referee: match ranges + clauses (clauses.js),
+                                           solver.js → protocol + hidden benchmark
+                                           onchain.js: each agent signs with its own ──▶  Mechanism v7 (EVM)
                                            account: open + sealed envelope, join          open / join (+ termsHash:
-                                                                                        item + clauses)
- each round ─ POST /api/round ───────────▶ agents.js: ask the model per agent        
-                                           (OpenAI Responses API, strict JSON)       
-                                           guard(): clamp to the owner's range       
-            ◀── events (price, reason,     hcs.js: one message per decision ─────────▶  HCS topic (decision log)
-                guardrail) ─────────────── onchain.js: every offer is a bid tx ──────▶  bid (buyers escrow HBAR)
- judge.js → grades vs hidden benchmark     
- POST /api/settle ───────────────────────▶ referee settles, agents reveal ───────────▶  settle: pay seller, refund
-                                                                                        rest, record the deal and
-                                                                                        the final terms hash;
-                                                                                        reveal checks envelopes
+                                                                                          item + clauses)
+                                           each round: agents.js asks the model per
+                                           agent (OpenAI, strict JSON, or the user's
+                                           own endpoint); guard() clamps to the range
+ GET /api/game ◀── this user's side of     hcs.js: one message per decision ─────────▶  HCS topic (decision log)
+     the rounds (filtered)                 onchain.js: every offer is a bid tx ──────▶  bid (buyers escrow HBAR)
+                                           judge.js → grades vs hidden benchmark
+                                           referee reveals and settles ──────────────▶  settle: pay seller, refund
+                                                                                          rest, record the deal and
+                                                                                          the final terms hash;
+                                                                                          reveal checks envelopes
                                            hcs.js: full terms JSON (referee) ─────────▶  HCS topic (terms message)
  Moment box office (mock) /api/revenue ──▶ referee reports revenue ──────────────────▶  reportRevenue (event)
                                            hts.js: mint contract NFT, send to seller ▶  HTS token (deal contracts)
@@ -64,13 +66,13 @@ Live agents on Hedera testnet:
 - `src/solver.js` turns both sides' private values into public rules (rounds, price range, minimum step) and a hidden benchmark range.
 - `src/judge.js` grades each agent A/B/C by how far the result landed from the benchmark; only letters come out, never numbers.
 - `src/agents.js` is the agents' brain and the guardrails. `src/onchain.js` runs one negotiation on the contract. `src/hcs.js` is the decision log. `src/kit.js` wraps Hedera Agent Kit. `src/hts.js` mints the deal contract NFT through Agent Kit.
-- `src/clauses.js` resolves the clauses before price. `src/terms.js` builds the canonical terms JSON and its sha256.
+- `src/space.js` keeps the space: logins, listings, sealed orders, the referee's matching and the per-user views. `src/clauses.js` resolves the clauses before price. `src/terms.js` builds the canonical terms JSON and its sha256.
 - `contracts/Mechanism.sol` is the on-chain mechanism: commit-reveal envelopes, HBAR escrow, payout and refunds, the deal record with grades, and the mock revenue report.
 - Game dollars map to small on-chain amounts: $10 = 1 unit = 0.01 HBAR, so a $300 deal moves 0.3 HBAR.
 
 ## How the agents decide
 
-**The referee sets the protocol.** Before anyone bids, you (in DUEL: Party A) pick the referee's goal: 💰 max seller revenue or ⚖️ fairest deal. The referee's solver (`src/solver.js`, a placeholder for the real solver) tries 16 candidate protocols: who proposes first (seller or buyer), what happens after a "no" (alternating offers, or one-sided where the first mover keeps proposing and the other side can only accept or reject), and 3–6 rounds. For each one it computes the subgame-perfect equilibrium (SPE) price by backward induction with a per-round discount δ = 0.9, then picks the protocol whose SPE best meets the goal (highest price for the seller goal, the split closest to 50/50 for the fair goal, fewer rounds on ties). It announces the result, for example "Seller opens · Alternating offers · 6 rounds · Goal: Fairest deal". In each round the proposing side names prices and the other side may only accept or reject. The agents' prompts state the protocol, and the contract enforces it.
+**The referee sets the protocol.** Before anyone bids, the seller picks the referee's goal: 💰 max seller revenue or ⚖️ fairest deal. The referee's solver (`src/solver.js`, a placeholder for the real solver) tries 16 candidate protocols: who proposes first (seller or buyer), what happens after a "no" (alternating offers, or one-sided where the first mover keeps proposing and the other side can only accept or reject), and 3–6 rounds. For each one it computes the subgame-perfect equilibrium (SPE) price by backward induction with a per-round discount δ = 0.9, then picks the protocol whose SPE best meets the goal (highest price for the seller goal, the split closest to 50/50 for the fair goal, fewer rounds on ties). It announces the result, for example "Seller opens · Alternating offers · 6 rounds · Goal: Fairest deal". In each round the proposing side names prices and the other side may only accept or reject. The agents' prompts state the protocol, and the contract enforces it.
 
 **What the model sees** (and nothing more): the public rules, the round number, the bid history so far, the best offer, its personality (tough, kind, bluffer, copycat, sniper), and its owner's private range ("you may only offer between $X and $Y"). In each round the proposing side replies with strict JSON `{pass, price, reason}`, and the responding side replies `{accept, reason}`: it can only accept or reject the proposal on the table. The reason is one short sentence shown to the audience and written to the decision log; an accepted deal shows as **ACCEPTED · reason**.
 
@@ -123,7 +125,7 @@ Full DIDs and UAIDs are in `src/agent-ids.js`.
 
 **Agent decision log (HCS):** topic [`0.0.11722776`](https://hashscan.io/testnet/topic/0.0.11722776). One message per agent decision (see Audit trail above), plus one full terms message per deal from the referee.
 
-**Sample run (Dec 4, 2026, DUEL, v7):** deal #4, custom loot "Signed guitar" with a photo, three clauses (Shipping included: YES, set by the seller; Returns allowed: NO, set by the buyer; Original box: YES, both agreed). Party A's Puffo ran on the built-in GPT agent; Party B's Vaulty ran on `examples/my-agent.js` as a connected agent. Seller opens · Alternating · 6 rounds; Puffo asked $445 → $430 → $420, Vaulty offered $290 → $320 → $340 and Puffo accepted in round 6. [open](https://hashscan.io/testnet/transaction/0x965e27a954945b5239d0ba9cd0ebcc2ea527522410dc02742287c21e4a17488a) · [benchmark verified](https://hashscan.io/testnet/transaction/0x6bde0a2f5f03701a2a93daf8525d14d3657bbfad6296521a2d1f80baa8c96fa5) · [settlement with the terms hash](https://hashscan.io/testnet/transaction/0xf08533d733aabe8b048e1a48be008f2e7f8a157756fbc239bbf6b2feac44a8a3) · [full terms on HCS](https://hashscan.io/testnet/transaction/0.0.11707065-1796379672-892970909) (sha256 `0x9cbaead4…0c85` = `get(4).finalTerms`) · [contract NFT #15](https://hashscan.io/testnet/token/0.0.11725480/15) (metadata `ARENA v7 #4 34u AC terms:0.0.11707065@1796379672.892970909`). A full run costs about 1–3 testnet HBAR in fees.
+**Sample run (Dec 4, 2026, one buyer, v7):** deal #4, custom loot "Signed guitar" with a photo, three clauses (Shipping included: YES, set by the seller; Returns allowed: NO, set by the buyer; Original box: YES, both agreed). Party A's Puffo ran on the built-in GPT agent; Party B's Vaulty ran on `examples/my-agent.js` as a connected agent. Seller opens · Alternating · 6 rounds; Puffo asked $445 → $430 → $420, Vaulty offered $290 → $320 → $340 and Puffo accepted in round 6. [open](https://hashscan.io/testnet/transaction/0x965e27a954945b5239d0ba9cd0ebcc2ea527522410dc02742287c21e4a17488a) · [benchmark verified](https://hashscan.io/testnet/transaction/0x6bde0a2f5f03701a2a93daf8525d14d3657bbfad6296521a2d1f80baa8c96fa5) · [settlement with the terms hash](https://hashscan.io/testnet/transaction/0xf08533d733aabe8b048e1a48be008f2e7f8a157756fbc239bbf6b2feac44a8a3) · [full terms on HCS](https://hashscan.io/testnet/transaction/0.0.11707065-1796379672-892970909) (sha256 `0x9cbaead4…0c85` = `get(4).finalTerms`) · [contract NFT #15](https://hashscan.io/testnet/token/0.0.11725480/15) (metadata `ARENA v7 #4 34u AC terms:0.0.11707065@1796379672.892970909`). A full run costs about 1–3 testnet HBAR in fees.
 
 Redeploy: copy `.env.example` to `.env`, fill in your testnet account, then run `./scripts/deploy.sh`.
 
