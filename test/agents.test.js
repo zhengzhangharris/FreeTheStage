@@ -42,3 +42,23 @@ test('model errors fall back to the scripted bidder; reasons are HTML-escaped', 
   assert.ok(ev.slice(0, 2).every(e => e.source === 'scripted'));
   assert.strictEqual(ev.at(-1).reason, '&lt;b&gt;x&lt;/b&gt;');
 });
+
+test('OpenAI provider sends a strict JSON schema and reads the output_text', async () => {
+  const { openaiModel } = require('../src/agents.js');
+  const real = global.fetch;
+  let sent;
+  global.fetch = async (url, init) => {
+    sent = { url, body: JSON.parse(init.body), auth: init.headers.authorization };
+    return { ok: true, json: async () => ({ output: [{ type: 'reasoning' }, { type: 'message', content: [{ type: 'output_text', text: '{"pass":false,"price":321,"reason":"hi"}' }] }] }) };
+  };
+  try {
+    const d = await openaiModel('k', 'm')({ system: 's', prompt: 'p' });
+    assert.deepStrictEqual(d, { pass: false, price: 321, reason: 'hi', source: 'm' });
+    assert.strictEqual(sent.url, 'https://api.openai.com/v1/responses');
+    assert.strictEqual(sent.body.text.format.type, 'json_schema');
+    assert.strictEqual(sent.body.text.format.strict, true);
+    assert.strictEqual(sent.auth, 'Bearer k');
+  } finally {
+    global.fetch = real;
+  }
+});

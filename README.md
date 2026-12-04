@@ -8,7 +8,8 @@ A cartoon auction arena where user-delegated AI agents negotiate and bid under g
 
 ## Libraries and starter kits
 
-- [Anthropic TypeScript/JS SDK](https://github.com/anthropics/anthropic-sdk-typescript) (`@anthropic-ai/sdk`): the local agent server asks Claude (claude-haiku-5-5) for each agent's next offer.
+- [OpenAI API](https://developers.openai.com/api/docs) (Responses API with structured outputs, called with plain `fetch`, no SDK): the model behind each agent's offers (default `gpt-6-luna`).
+- [Anthropic TypeScript/JS SDK](https://github.com/anthropics/anthropic-sdk-typescript) (`@anthropic-ai/sdk`): optional alternative model provider for the agents (Claude), used only when no OpenAI key is set.
 - [Hedera JavaScript SDK](https://github.com/hiero-ledger/hiero-sdk-js) (`@hashgraph/sdk`): creates the agents' testnet accounts and the HCS topic, and submits decision messages.
 - [ethers](https://docs.ethers.org/v6/) v6.13.4: wallet connection and contract calls in the page, loaded from jsDelivr (pinned, with SRI) only when you press Connect wallet.
 - [Foundry](https://getfoundry.sh) (forge): compiles and tests `contracts/Mechanism.sol` (`forge test`). No Solidity libraries are used.
@@ -27,5 +28,7 @@ A cartoon auction arena where user-delegated AI agents negotiate and bid under g
 Redeploy: copy `.env.example` to `.env`, fill in your testnet account, then run `./scripts/deploy.sh`.
 
 ## AI usage
+
+Two different things, not to be confused: **Claude is the coding assistant** we used to build this project (logged in AI_USAGE.md). **The agents inside the game decide with an OpenAI model** (Claude optional), called from the local server.
 
 See [AI_USAGE.md](AI_USAGE.md).

@@ -1,6 +1,6 @@
-// Agent brains for the local server. Each agent asks a model for {pass, price, reason};
+// Agent brains for the local server. Each agent asks a model (OpenAI by default, Claude optional) for {pass, price, reason};
 // the guardrail (delegation range) is enforced here in code, never left to the model.
-const MODEL = 'claude-haiku-5-5';
+const CLAUDE_MODEL = 'claude-haiku-5-5';
 const STYLE = {
   hard: 'You are tough: you barely move until the very end.',
   soft: 'You are kind: you make fair offers early.',
@@ -25,10 +25,30 @@ function guard(price, lo, hi) {
   return { price: p, guard: 'ok' };
 }
 
+// OpenAI Responses API with a strict JSON schema (plain fetch, no SDK)
+function openaiModel(key, model) {
+  return async ({ system, prompt }) => {
+    const res = await fetch('https://api.openai.com/v1/responses', {
+      method: 'POST',
+      headers: { authorization: `Bearer ${key}`, 'content-type': 'application/json' },
+      body: JSON.stringify({
+        model, max_output_tokens: 1500,
+        input: [{ role: 'system', content: system }, { role: 'user', content: prompt }],
+        text: { format: { type: 'json_schema', name: 'decision', schema: SCHEMA, strict: true } },
+      }),
+    });
+    const j = await res.json();
+    if (!res.ok) throw new Error(j.error?.message || 'OpenAI HTTP ' + res.status);
+    const out = j.output?.find(o => o.type === 'message')?.content?.find(c => c.type === 'output_text');
+    if (!out) throw new Error('no decision returned (refusal or token limit)');
+    return { ...JSON.parse(out.text), source: model };
+  };
+}
+
 function claudeModel(client) {
   return async ({ system, prompt }) => {
     const res = await client.messages.create({
-      model: MODEL,
+      model: CLAUDE_MODEL,
       max_tokens: 2000,
       system,
       messages: [{ role: 'user', content: prompt }],
@@ -36,7 +56,7 @@ function claudeModel(client) {
     });
     if (res.stop_reason !== 'end_turn') throw new Error('model stopped: ' + res.stop_reason);
     const out = JSON.parse(res.content.find(b => b.type === 'text').text);
-    return { ...out, source: MODEL };
+    return { ...out, source: CLAUDE_MODEL };
   };
 }
 
@@ -102,4 +122,4 @@ async function playRound({ brief, rules, round, me, rivals, best, history = [], 
   return ev;
 }
 
-module.exports = { MODEL, guard, playRound, claudeModel, scriptedModel };
+module.exports = { guard, playRound, openaiModel, claudeModel, scriptedModel };

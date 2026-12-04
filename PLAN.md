@@ -26,7 +26,7 @@
 
 **主攻：Hedera「Smartest DeFi Agent」，$7,000。** 官方要求有三条：
 
-1. 做一个 **AI agent，自己做决定，并在 Hedera 测试网上真的执行至少一个 DeFi 动作**。我们的做法：agent 用 Claude 决定每一轮出价，买方 agent 把出价的 HBAR **托管**在合约里，成交时合约把钱付给卖方、多的退回，流拍全部退回。这就是真实发生在链上的资金动作。
+1. 做一个 **AI agent，自己做决定，并在 Hedera 测试网上真的执行至少一个 DeFi 动作**。我们的做法：agent 用 OpenAI 的模型决定每一轮出价，买方 agent 把出价的 HBAR **托管**在合约里，成交时合约把钱付给卖方、多的退回，流拍全部退回。这就是真实发生在链上的资金动作。
 2. **README 要讲清楚**：怎么安装运行、整体架构、agent 是怎么做决定的。
 3. **演示视频不超过 5 分钟**。注意：ETHGlobal 总规则（见 `../HACKATHON_RULES.md`）要求视频 2–4 分钟，所以按 **2–4 分钟**录，两边都满足。
 
@@ -65,8 +65,8 @@
 | # | 提交内容 |
 |---|---|
 | P | `update plan: target Smartest DeFi Agent`：就是这次对本文件的修改 |
-| E | `add env entries for Claude and agent accounts`：`.env` 里加上 Claude 的密钥和各个 agent 账户要用的位置 |
-| 1 | `add local agent server with Claude bidding`：一个小的本地服务器。每个 agent 每一轮问一次 Claude「下一口出多少、为什么」；护栏在代码里检查；没有 Claude 密钥时退回到现有的脚本出价，离线演示不受影响 |
+| E | `add env entries for Claude and agent accounts`：`.env` 里加上模型密钥（后来改成 OpenAI，见下面的说明）和各个 agent 账户要用的位置 |
+| 1 | `add local agent server with Claude bidding`：一个小的本地服务器。每个 agent 每一轮问一次模型「下一口出多少、为什么」；护栏在代码里检查；没有模型密钥时退回到现有的脚本出价，离线演示不受影响 |
 | 2 | `give each agent its own Hedera account`：脚本给每个 agent 建一个测试网账户，从 Mark 的账户各转几个 HBAR，私钥只存在本机 `.env` |
 | 3 | `escrow bids and settle on-chain`：合约改成由 agent 自己的账户开局和出价，买方出价时托管 HBAR，成交付款、退差额、铸造合同 NFT、记录等级，流拍全退。金额很小（价格 1 单位 = 0.01 HBAR） |
 | 4 | `log agent decisions to HCS`：建一个 HCS 主题，每个决定发一条消息 |
@@ -77,6 +77,12 @@
 | 9 | （有余力再做）ENS 名字 |
 
 如果时间不够，按这个顺序砍：9（ENS）→ 5 里的动画细节 → 4（HCS）。1、2、3、6 是满足奖项要求的最小版本。
+
+### 关于 agent 用的模型（12-04 改）
+
+Mark 手上有的是 OpenAI 的密钥，所以 agent 做决定用的是 **OpenAI 的模型**（默认 `gpt-6-luna`，在 `.env` 的 `OPENAI_MODEL` 里可以换）。Claude 作为备选保留：只填 `ANTHROPIC_API_KEY` 也能跑。两个都不填时，用脚本出价，离线演示照常。
+
+注意区分两件事：**写代码的助手是 Claude**（记录在 `AI_USAGE.md`），**比赛里替人谈判的 agent 用的是 OpenAI 的模型**。
 
 ## 5. 还没确认的事（需要 Mark 看一下）
 
