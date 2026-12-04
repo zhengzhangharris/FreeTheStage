@@ -24,5 +24,6 @@ AI tools used: **Claude (Claude Code / Claude projects)**.
 | PLAN.md revised for Smartest DeFi Agent | Claude rewrote the plan from Mark's approved direction | Mark: direction, prize reading, approval |
 | .env.example: Claude key, agent account and HCS topic entries | Claude drafted from spec | Mark: spec, fills ANTHROPIC_API_KEY |
 | Local agent server (server.js, src/agents.js): Claude decides offers, code-enforced guardrail, scripted fallback, stubbed-model tests | Claude drafted code from spec | Mark: spec, review, Claude API key |
+| scripts/create-agents.js: one funded ECDSA testnet account per agent, keys only in .env | Claude drafted and ran the script | Mark: spec, operator account |
 
 Specs and prompts that directed the AI are kept in `docs/`.
