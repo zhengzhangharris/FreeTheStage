@@ -126,4 +126,25 @@ contract MechanismTest {
         for (uint256 i; i < r.length; i++) r[i] = bytes(s)[a + i];
         return string(r);
     }
+
+    event RevenueReported(uint256 indexed id, uint256 amount, uint256 sellerShare, uint256 buyerShare);
+
+    function test_mockRevenueSplit() public {
+        m.settle(id, true, 220, "A", "B", none);
+        vm.expectEmit(true, false, false, true);
+        emit RevenueReported(id, 1000, 220, 780);
+        m.reportRevenue(id, 1000);
+        vm.expectEmit(true, false, false, true);
+        emit RevenueReported(id, 100, 100, 0);
+        m.reportRevenue(id, 100);
+        vm.prank(seller);
+        vm.expectRevert(bytes("not referee"));
+        m.reportRevenue(id, 1);
+    }
+
+    function test_noRevenueWithoutDeal() public {
+        m.settle(id, false, 0, "C", "C", none);
+        vm.expectRevert(bytes("no deal"));
+        m.reportRevenue(id, 1000);
+    }
 }

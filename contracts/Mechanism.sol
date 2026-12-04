@@ -58,6 +58,7 @@ contract Mechanism {
     event Committed(uint256 indexed id, address indexed party, bytes32 commitment);
     event Bid(uint256 indexed id, uint8 round, address indexed bidder, uint256 price);
     event Settled(uint256 indexed id, bool deal, uint256 price, bytes1 sellerGrade, bytes1 buyerGrade);
+    event RevenueReported(uint256 indexed id, uint256 amount, uint256 sellerShare, uint256 buyerShare);
     event Revealed(uint256 indexed id, address indexed party, uint256 value);
 
     function create(address seller, address buyer, Rules calldata rules) public returns (uint256 id) {
@@ -117,6 +118,16 @@ contract Mechanism {
             balanceOf[n.seller]++;
             emit Transfer(address(0), n.seller, id);
         }
+    }
+
+    /// MOCK Moment oracle: the referee reports event revenue; the split follows the deal (seller gets the price first,
+    /// the rest goes to the buyer). Only an event is emitted, no funds move.
+    function reportRevenue(uint256 id, uint256 amount) external {
+        Negotiation storage n = negotiations[id];
+        require(msg.sender == n.referee, "not referee");
+        require(n.deal, "no deal");
+        uint256 sellerShare = amount < n.price ? amount : n.price;
+        emit RevenueReported(id, amount, sellerShare, amount - sellerShare);
     }
 
     function reveal(uint256 id, uint256 value, bytes32 salt) external {

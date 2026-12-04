@@ -20,5 +20,6 @@ AI tools used: **Claude (Claude Code / Claude projects)**.
 | Minimal ERC-721 contract NFT minted in settle on deal, on-chain tokenURI, tests | Claude drafted code from spec | Mark: spec, review |
 | Redeploy Mechanism v2 to Hedera testnet, README + chain.js address | Claude ran the deploy | Mark: testnet account, review |
 | Page on-chain flow: one-tx open, one-tx settle (bids, grades, NFT), reveal button | Claude drafted code from spec and tested it on testnet | Mark: spec, testnet account, review |
+| Mock Moment box office: reportRevenue event (v3 redeploy) + page step | Claude drafted code from spec and tested it on testnet | Mark: spec, testnet account, review |
 
 Specs and prompts that directed the AI are kept in `docs/`.

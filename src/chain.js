@@ -1,7 +1,7 @@
 // Hedera testnet link for the Mechanism contract. Optional: the game runs offline without it.
 // Classic script in the browser (window.Chain); require() in node with ethers passed in.
 (function (root) {
-  const ADDRESS = '0x507051c3F4c629e34b7ff87F3d2104ECf97746D7';
+  const ADDRESS = '0x407DC2Ec7bB3D2D24c24AD89555934333EED1b67';
   const ETHERS = 'https://cdn.jsdelivr.net/npm/ethers@6.13.4/dist/ethers.umd.min.js';
   const ETHERS_SRI = 'sha384-6Zl0Pc8zjSz8KvmNeXRvUQgY4ryFb+BwDvKCmLYcBME0joAaru491tQgi9B7zsMM';
   const NET = { chainId: '0x128', chainName: 'Hedera Testnet', rpcUrls: ['https://testnet.hashio.io/api'],
@@ -11,6 +11,7 @@
     `function open(address seller,address buyer,${RULES} rules,bytes32 sellerCommit,bytes32 buyerCommit) returns (uint256)`,
     'function settle(uint256 id,bool deal,uint256 price,bytes1 sellerGrade,bytes1 buyerGrade,(uint8 round,address bidder,uint256 price)[] bids)',
     'function reveal(uint256 id,uint256 value,bytes32 salt)',
+    'function reportRevenue(uint256 id,uint256 amount)',
     'function commitment(uint256 value,bytes32 salt) pure returns (bytes32)',
     'function tokenURI(uint256 id) view returns (string)',
     'function ownerOf(uint256 id) view returns (address)',
@@ -51,6 +52,13 @@
     return tx.hash;
   }
 
+  // MOCK Moment oracle: report made-up ticket revenue; the contract emits the split (no funds move)
+  async function reportRevenue(e, signer, { id, amount }) {
+    const tx = await contract(e, signer).reportRevenue(id, amount);
+    await tx.wait();
+    return tx.hash;
+  }
+
   const loadEthers = () => root.ethers ? Promise.resolve(root.ethers) : new Promise((ok, no) => {
     const s = Object.assign(document.createElement('script'), { src: ETHERS, integrity: ETHERS_SRI, crossOrigin: 'anonymous' });
     s.onload = () => ok(root.ethers); s.onerror = () => no(new Error('could not load ethers'));
@@ -72,7 +80,7 @@
     return signer.getAddress();
   }
 
-  const api = { ADDRESS, ABI, NET, txUrl, commitment, agentAddress, open, settle, reveal, connect,
+  const api = { ADDRESS, ABI, NET, txUrl, commitment, agentAddress, open, settle, reveal, reportRevenue, connect,
     get connected() { return !!signer; }, mine: (fn, o) => api[fn](root.ethers, signer, o) };
   if (typeof module === 'object' && module.exports) module.exports = api;
   else root.Chain = api;

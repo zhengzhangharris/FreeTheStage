@@ -266,6 +266,11 @@ input[type=range]::-moz-range-thumb{width:24px;height:24px;border-radius:50%;bac
 .onchain{width:100%;font:500 13px/1.3 var(--body);border-top:2px dashed #c98a2a;padding-top:8px}
 .onchain small{font:600 11px var(--body);letter-spacing:.1em;color:#a8703a}.onchain p{margin:4px 0}.onchain a{color:#c73a52;font-weight:600}
 .paper .onchain .cta{width:100%;font-size:15px;padding:8px}
+.moment{width:100%;font:500 13px/1.3 var(--body);border-top:2px dashed #c98a2a;padding-top:8px}
+.moment small{font:600 11px var(--body);letter-spacing:.1em;color:#a8703a}.moment p{margin:4px 0}.moment a{color:#c73a52;font-weight:600}
+.paper .moment .cta{width:100%;font-size:15px;padding:8px}
+.split{display:flex;gap:3px;margin-top:6px;font:400 13px var(--display);color:#fff;-webkit-text-stroke:.6px #4a2a0e}
+.split i{font-style:normal;min-width:max-content;padding:6px 8px;border-radius:10px;border:2px solid #4a2a0e;background:var(--mint);animation:pop .35s ease-out}.split i+i{background:#7ec8ff}
 .paper .cta{align-self:stretch;margin-top:4px;font-size:19px;padding:10px}
 /* desktop: stage on the left, controls in a side panel */
 .top{display:flex;flex-direction:column;align-items:center;gap:8px}
@@ -471,7 +476,18 @@ for(const id of ['goal','floor'])$('#'+id).oninput=e=>{
 function seat(){AGENTS.forEach(id=>{const e=el(id);e.classList.remove('act','dim','win');e.classList.toggle('me',id===S.me);e.classList.toggle('off',id!==S.me);mood(id,'idle')})}
 function pips(n,total){$('#pips').innerHTML=[...Array(total)].map((_,i)=>`<i class="${i<n?'on':''}"></i>`).join('')}
 
-let brief,rules,rivals=[],busy=false,contract='',onchain=null;
+let brief,rules,rivals=[],busy=false,contract='',onchain=null,box=null;
+// MOCK Moment oracle: made-up ticket revenue, split by the deal (seller gets the price first, the rest goes to the buyer)
+function renderBox(){
+  const el=$('#moment');if(!el||!box)return;const o=onchain,a=h=>`<a href="${Chain.txUrl(h)}" target="_blank" rel="noopener">revenue report</a>`;
+  if(box.rev==null){$('#sim').onclick=()=>{const rev=r10(box.price*rnd(.6,3)),s=Math.min(rev,box.price);Object.assign(box,{rev,s,b:rev-s});
+    if(o?.settleTx&&!o.failed){box.status='Reporting to Hedera… check your wallet';
+      Chain.mine('reportRevenue',{id:o.id,amount:rev}).then(h=>{box.tx=h;box.status=''},err=>{box.status='Report failed: '+errMsg(err)}).finally(renderBox)}
+    renderBox()};return}
+  el.querySelector('.res').innerHTML=`<div class="split"><i style="flex:${box.s||.001}">${box.sName} ${cash(box.s)}</i><i style="flex:${box.b||.001}">${box.bName} ${cash(box.b)}</i></div>
+    <p>Tickets sold: <b>${cash(box.rev)}</b>${box.tx?' · '+a(box.tx):''}</p>${box.status?`<p>${box.status}</p>`:''}`;
+  $('#sim').hidden=true;
+}
 const errMsg=err=>(err.shortMessage||err.message||'').slice(0,80);
 function renderChain(){
   const o=onchain;if(!o)return;const a=(h,t)=>h?`<a href="${Chain.txUrl(h)}" target="_blank" rel="noopener">${t}</a>`:'';
@@ -567,7 +583,7 @@ async function stepUp(r,txt){
 $('#spd').onclick=()=>{speed=speed===1?2.2:1;$('#spd').textContent=speed===1?'SPEED ×1':'SPEED ×2'};
 $('#back').onclick=()=>{if(!busy){clearStage();show('st3')}};
 $('#again').onclick=()=>{clearStage();stage.classList.add('in-lobby');lobby();show('st1')};
-$('#seeC').onclick=()=>{$('#veil').innerHTML=contract;$('#veil').hidden=false;renderChain();$('#closeC').onclick=()=>$('#veil').hidden=true};
+$('#seeC').onclick=()=>{$('#veil').innerHTML=contract;$('#veil').hidden=false;renderChain();renderBox();$('#closeC').onclick=()=>$('#veil').hidden=true};
 
 // toss the order to the referee, then let the exchange find rivals
 $('#send').onclick=async()=>{
@@ -589,7 +605,7 @@ $('#send').onclick=async()=>{
   $('#rules').innerHTML=`<h3>TONIGHT’S RULES</h3><div><b>GAME</b>${rules.game}</div><div><b>FIRST MOVE</b>${rules.first}</div><div><b>ROUNDS</b>${rules.rounds} rounds max</div>
     <div><b>AFTER A “NO”</b>${rules.rotate?'Next rival leads the new round':'Same order, new offers'}</div><div><b>MIN STEP</b>${cash(rules.step)}</div>${rules.minPrice!=null?`<div><b>PRICE RANGE</b>${cash(rules.minPrice)} – ${cash(rules.maxPrice)}</div>`:''}<div><b>NO DEAL</b>${rules.fail}</div>`;
   $('#rules').hidden=$('#start').hidden=$('#back').hidden=false;mood('host','idle');busy=false;
-  onchain=null;
+  onchain=null;box=null;
   if(Chain.connected&&rules.minPrice!=null&&rules.lims){
     const o=onchain={},top=Math.round((brief.role==='sell'?Math.max:Math.min)(...Object.values(rules.lims)));
     $('#rules').insertAdjacentHTML('beforeend','<div><b>ON-CHAIN</b><span id="seal"></span></div>');
@@ -653,7 +669,11 @@ $('#start').onclick=async()=>{
       <div class="loot">${loot.svg}One ${loot.name}</div><div class="coinrow"><div class="coin">${cash(best.price)}</div><div class="seal">SEALED!</div></div>
       <ul class="terms"><li>Shaken on in round ${n} of ${rules.rounds}</li><li>${dg>=0?`${cash(dg)} better than your dream price!`:`${cash(-dg)} shy of your dream price`}</li><li>${cash(df)} clear of your walk-away line</li><li>No take-backs. Pinky promise.</li></ul>${grades(W.name)}
       <div class="sigs"><span><small>SELLER</small>${CHARS[a].name}</span><span><small>BUYER</small>${CHARS[b].name}</span></div>
-      ${onchain?'<div class="onchain" id="onchain"></div>':''}<button class="cta" id="closeC">HOORAY!</button></div>`;
+      ${onchain?'<div class="onchain" id="onchain"></div>':''}
+      <div class="moment" id="moment"><small>MOMENT BOX OFFICE · MOCK ORACLE</small><p>Ticket money follows this deal: the seller gets ${cash(best.price)} first, the buyer gets the rest.</p>
+        <button class="cta alt" id="sim">🎟 SIMULATE TICKET SALES</button><div class="res"></div></div>
+      <button class="cta" id="closeC">HOORAY!</button></div>`;
+    box={price:best.price,sName:CHARS[a].name,bName:CHARS[b].name};
   }else{
     mood('host','shock');say('host','No sale tonight, folks!');burst('NO SALE','mid','#8a93b8',-6,1);ids.forEach(r=>mood(r,'shock'));log('NO DEAL',1);await sleep(1600);
     contract=`<div class="paper void"><span class="rib">RIPPED UP</span><h3>NO DEAL</h3>
