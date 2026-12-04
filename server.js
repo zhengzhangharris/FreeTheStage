@@ -52,8 +52,8 @@ http.createServer(async (req, res) => {
           if (rec) run.txs.push({ label: 'Result recorded on the HCS decision log', url: rec.url });
           if (!ok || !body.deal || !nft) return;
           const seller = run.sells ? run.me : body.winner, g = body.grades;
-          run.nft = await nft.mint(`ARENA v5 #${id} ${units}u ${g.seller}${g.buyer}${rec ? ` hcs:${rec.transactionId}` : ''}`, process.env[`AGENT_${seller.toUpperCase()}_ACCOUNT_ID`]);
-          run.txs.push({ label: `Contract NFT minted on HTS (${nft.token} #${run.nft.serial})`, url: run.nft.mintTx }, { label: `Contract NFT sent to the seller (${seller})`, url: run.nft.transferTx });
+          run.nft = await nft.mint(`ARENA v5 #${id} ${units}u ${g.seller}${g.buyer}${rec ? ` hcs:${rec.transactionId}` : ''}`, seller);
+          run.txs.push(...run.nft.txs);
         });
         return send(res, 200, { ok: true });
       }

@@ -22,7 +22,7 @@ Live agents on Hedera testnet:
 2. `cp .env.example .env`, then fill in your testnet account (`HEDERA_ACCOUNT_ID`, `HEDERA_PRIVATE_KEY`, from [portal.hedera.com](https://portal.hedera.com)) and `OPENAI_API_KEY`. Keys stay in `.env` on your machine; the server never sends them to the browser and never serves `.env`.
 3. `node scripts/create-agents.js`: creates one testnet account per agent, funds each with a few HBAR from your account, and writes the agent keys into `.env`.
 4. `node scripts/create-topic.js`: creates the HCS topic for the decision log and writes `HCS_TOPIC_ID` into `.env`.
-5. `node scripts/create-nft.js`: creates the HTS NFT collection for deal contracts, associates every agent account with it, and writes `HTS_NFT_TOKEN_ID` into `.env`.
+5. `node scripts/create-nft.js`: creates the HTS NFT collection for deal contracts through Hedera Agent Kit and writes `HTS_NFT_TOKEN_ID` into `.env`.
 6. `node server.js`, then open http://localhost:8000. The badge at the top says `LIVE AGENTS · <model> · HEDERA` when everything is connected.
 
 `npm test` runs the guardrail and judge tests; `forge test` runs the contract tests.
@@ -53,7 +53,7 @@ Live agents on Hedera testnet:
 
 - `src/solver.js` turns both sides' private values into public rules (rounds, price range, minimum step) and a hidden benchmark range.
 - `src/judge.js` grades each agent A/B/C by how far the result landed from the benchmark; only letters come out, never numbers.
-- `src/agents.js` is the agents' brain and the guardrails. `src/onchain.js` runs one negotiation on the contract. `src/hcs.js` is the decision log. `src/kit.js` wraps Hedera Agent Kit. `src/hts.js` mints the deal contract NFT.
+- `src/agents.js` is the agents' brain and the guardrails. `src/onchain.js` runs one negotiation on the contract. `src/hcs.js` is the decision log. `src/kit.js` wraps Hedera Agent Kit. `src/hts.js` mints the deal contract NFT through Agent Kit.
 - `contracts/Mechanism.sol` is the on-chain mechanism: commit-reveal envelopes, HBAR escrow, payout and refunds, the deal record with grades (it still carries its earlier minimal ERC-721 token; the NFT shown in the app is the HTS one below), and the mock revenue report.
 - Game dollars map to small on-chain amounts: $10 = 1 unit = 0.01 HBAR, so a $300 deal moves 0.3 HBAR.
 
@@ -79,7 +79,7 @@ Live agents on Hedera testnet:
 
 - [OpenAI API](https://developers.openai.com/api/docs) (Responses API with structured outputs, called with plain `fetch`, no SDK): the model behind each agent's offers (default `gpt-6-luna`).
 - [Anthropic TypeScript/JS SDK](https://github.com/anthropics/anthropic-sdk-typescript) (`@anthropic-ai/sdk`): optional alternative model provider for the agents (Claude), used only when no OpenAI key is set.
-- [Hedera Agent Kit](https://github.com/hashgraph/hedera-agent-kit-js) v4 (`@hashgraph/hedera-agent-kit`, core token + consensus plugins, `AgentMode.AUTONOMOUS`): the execution layer for native Hedera actions. `src/kit.js` gives the referee and each agent a `HederaAgentAPI` signed by its own account; the decision log uses `submit_topic_message_tool`. The GPT agents and the guardrail still decide what to bid; contract calls stay on ethers because Agent Kit has no generic contract-call tool.
+- [Hedera Agent Kit](https://github.com/hashgraph/hedera-agent-kit-js) v4 (`@hashgraph/hedera-agent-kit`, core token + consensus plugins, `AgentMode.AUTONOMOUS`): the execution layer for native Hedera actions. `src/kit.js` gives the referee and each agent a `HederaAgentAPI` signed by its own account; the decision log uses `submit_topic_message_tool` and the contract NFT uses the token tools. The GPT agents and the guardrail still decide what to bid; contract calls stay on ethers because Agent Kit has no generic contract-call tool.
 - [Hiero JavaScript SDK](https://github.com/hiero-ledger/hiero-sdk-js) (`@hiero-ledger/sdk`): the client Agent Kit signs with.
 - [Hedera JavaScript SDK](https://github.com/hiero-ledger/hiero-sdk-js) (`@hashgraph/sdk`): creates the agents' testnet accounts, the HCS topic and the HTS NFT collection, submits decision messages, and mints and transfers contract NFTs.
 - [ethers](https://docs.ethers.org/v6/) v6 (npm): the local server signs each agent's contract calls from that agent's own testnet account.
@@ -97,7 +97,7 @@ Live agents on Hedera testnet:
 
 **What is on-chain and what is not (referee).** Choosing the protocol runs off-chain on the local server, because it needs both sides' private valuations. The SPE formula itself is on-chain as the public pure function `spePrice()` (same integer math and test vectors as `src/solver.js`). The chosen protocol is stored at `open()` and enforced on every `bid()`/`accept()`, and the referee can only settle the deal that was accepted on-chain. The benchmark (SPE price) is committed as a hash at `open()`, before anyone bids. After the envelopes are revealed, `verifyBenchmark()` recomputes it from the revealed floor and cap and checks it against that commitment.
 
-**Deal contract NFT (HTS):** collection [`0.0.11725307`](https://hashscan.io/testnet/token/0.0.11725307) "Arena Deal Contract" (ARENA), a native Hedera Token Service NFT, so it shows on HashScan and in Hedera wallets. After a deal settles on the contract, the referee (treasury and supply key) mints one serial and sends it to the seller agent's account. HTS metadata is limited to 100 bytes, so each NFT carries a compact line (`ARENA v5 #<deal> <units>u <grades> hcs:<topic>#<seq>`) that points to the full settlement message on the HCS decision log. We mint from the server with the SDK rather than from the contract through the HTS precompile: the operator key already holds the supply key, and the contract would need its own HBAR and supply key for each mint.
+**Deal contract NFT (HTS):** collection [`0.0.11725480`](https://hashscan.io/testnet/token/0.0.11725480) "Arena Deal Contract" (ARENA), a native Hedera Token Service NFT, so it shows on HashScan and in Hedera wallets. Every step goes through Hedera Agent Kit tools: the referee created the collection (`create_non_fungible_token_tool`); after a deal settles on the contract, the referee (treasury and supply key) mints one serial (`mint_non_fungible_token_tool`), the seller agent associates the collection from its own account the first time it sells (`associate_token_tool`), and the referee sends the NFT to it (`transfer_non_fungible_token_tool`). (An earlier collection made with the raw SDK, `0.0.11725307`, is superseded.) HTS metadata is limited to 100 bytes, so each NFT carries a compact line (`ARENA v5 #<deal> <units>u <grades> hcs:<topic>#<seq>`) that points to the full settlement message on the HCS decision log. We mint from the server with Agent Kit rather than from the contract through the HTS precompile: the operator key already holds the supply key, and the contract would need its own HBAR and supply key for each mint.
 
 **Agent decision log (HCS):** topic [`0.0.11722776`](https://hashscan.io/testnet/topic/0.0.11722776). One message per agent decision: negotiation, round, agent, action, price, the model's one-line reason, guardrail result.
 

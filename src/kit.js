@@ -6,6 +6,9 @@ const { HederaAgentAPI, AgentMode } = require('@hashgraph/hedera-agent-kit');
 const { coreTokenPlugin, coreConsensusPlugin } = require('@hashgraph/hedera-agent-kit/plugins');
 
 // 0.0.1@1700000000.123 -> HashScan's transaction-id URL form 0.0.1-1700000000-123
+// Agent Kit returns ids and serials as serialised SDK objects ({shard, realm, num} / Long): turn them back into plain values
+const low = v => (v && typeof v === 'object' ? v.low : v);
+const plain = v => (v && typeof v === 'object' && 'num' in v ? [v.shard, v.realm, v.num].map(low).join('.') : v);
 const txUrl = id => `https://hashscan.io/testnet/transaction/${String(id).replace('@', '-').replace(/\.(\d+)$/, '-$1')}`;
 
 function kit(accountId, key) {
@@ -15,7 +18,7 @@ function kit(accountId, key) {
   return async (tool, args) => {
     const { raw, humanMessage } = JSON.parse(await api.run(tool, args));
     if (raw?.status !== 'SUCCESS') throw new Error(`${tool}: ${humanMessage || raw?.error || raw?.status}`);
-    return { ...raw, url: txUrl(raw.transactionId) };
+    return { ...raw, tokenId: plain(raw.tokenId), topicId: plain(raw.topicId), accountId: plain(raw.accountId), serials: (raw.serials || []).map(x => Number(low(x))), url: txUrl(raw.transactionId) };
   };
 }
 
