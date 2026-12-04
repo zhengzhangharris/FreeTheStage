@@ -29,5 +29,6 @@ AI tools used: **Claude (Claude Code / Claude projects)**.
 | HCS decision log: topic script, src/hcs.js, server submits one message per decision | Claude drafted code from spec and tested it on testnet | Mark: spec, operator account |
 | Agents decide with OpenAI (Responses API, strict JSON schema); Claude optional; scripted fallback | Claude drafted code and tests from spec | Mark: spec, OpenAI key |
 | Live arena: page plays GPT agent decisions from the local server (reasons, guardrail clamps), agents sign open/bids/settle/reveals on Hedera from their own accounts, contract screen links every tx and the HCS log; MetaMask path removed | Claude drafted code from spec and ran it end to end on testnet | Mark: spec, OpenAI key, testnet account |
+| README: setup steps, architecture diagram, how agents decide (prompt inputs, code guardrails, judge vs benchmark, HCS audit), sample testnet run | Claude drafted the docs from the code and the testnet run | Mark: spec, review |
 
 Specs and prompts that directed the AI are kept in `docs/`.

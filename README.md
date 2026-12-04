@@ -6,6 +6,70 @@ A cartoon auction arena where user-delegated AI agents negotiate and bid under g
 
 `index.html` in the commit "add prior prototype UI (pre-hackathon, built Dec 2) as starting point" is a UI prototype of this idea that we built with Claude before the event (around Dec 2, 2026). We include it as our starting point. Every later commit is work done during the hackathon.
 
+## What it does
+
+You pick a champ, an item and your prices (dream price and walk-away line). A solver turns everyone's private values into public rules. Then AI agents negotiate for their owners round by round: each rival agent and your champ ask an OpenAI model for the next offer and a one-line reason, the server enforces each owner's spending range in code, and every agent signs its own bids on Hedera testnet from its own account. Buyer bids lock real HBAR in escrow; the contract pays the seller, refunds the rest, mints a contract NFT and stores the grades. Every decision is also published to a Hedera Consensus Service topic, so anyone can audit what each agent decided and why.
+
+## How to run it
+
+Offline (no server, no keys): open `index.html` in a browser. The rivals are scripted and nothing touches a chain.
+
+Live agents on Hedera testnet:
+
+1. `npm install` (Node 22+). For the contract itself you also need [Foundry](https://getfoundry.sh), only to test or redeploy it.
+2. `cp .env.example .env`, then fill in your testnet account (`HEDERA_ACCOUNT_ID`, `HEDERA_PRIVATE_KEY`, from [portal.hedera.com](https://portal.hedera.com)) and `OPENAI_API_KEY`. Keys stay in `.env` on your machine; the server never sends them to the browser and never serves `.env`.
+3. `node scripts/create-agents.js`: creates one testnet account per agent, funds each with a few HBAR from your account, and writes the agent keys into `.env`.
+4. `node scripts/create-topic.js`: creates the HCS topic for the decision log and writes `HCS_TOPIC_ID` into `.env`.
+5. `node server.js`, then open http://localhost:8000. The badge at the top says `LIVE AGENTS · <model> · HEDERA` when everything is connected.
+
+`npm test` runs the guardrail and judge tests; `forge test` runs the contract tests.
+
+## Architecture
+
+```
+ browser (index.html)                      local server (server.js)                       Hedera testnet
+ ─────────────────────                     ────────────────────────                       ──────────────
+ pick champ, item, prices                  
+ solver.js → public rules + hidden         
+ benchmark                                 
+ TOSS ──── POST /api/open ───────────────▶ onchain.js: each agent signs with its own ──▶  Mechanism v4 (EVM)
+                                           account: open + sealed envelope, join          open / join
+ each round ─ POST /api/round ───────────▶ agents.js: ask the model per agent        
+                                           (OpenAI Responses API, strict JSON)       
+                                           guard(): clamp to the owner's range       
+            ◀── events (price, reason,     hcs.js: one message per decision ─────────▶  HCS topic (decision log)
+                guardrail) ─────────────── onchain.js: every offer is a bid tx ──────▶  bid (buyers escrow HBAR)
+ judge.js → grades vs hidden benchmark     
+ POST /api/settle ───────────────────────▶ referee settles, agents reveal ───────────▶  settle: pay seller, refund
+                                                                                        rest, mint contract NFT;
+                                                                                        reveal checks envelopes
+ Moment box office (mock) /api/revenue ──▶ referee reports revenue ──────────────────▶  reportRevenue (event)
+ GET /api/run ◀── tx links for the contract screen
+```
+
+- `src/solver.js` turns both sides' private values into public rules (rounds, price range, minimum step) and a hidden benchmark range.
+- `src/judge.js` grades each agent A/B/C by how far the result landed from the benchmark; only letters come out, never numbers.
+- `src/agents.js` is the agents' brain and the guardrails. `src/onchain.js` runs one negotiation on the contract. `src/hcs.js` is the decision log.
+- `contracts/Mechanism.sol` is the on-chain mechanism: commit-reveal envelopes, HBAR escrow, payout and refunds, a minimal ERC-721 contract NFT with on-chain JSON metadata, grades, and the mock revenue report.
+- Game dollars map to small on-chain amounts: $10 = 1 unit = 0.01 HBAR, so a $300 deal moves 0.3 HBAR.
+
+## How the agents decide
+
+Every round, each rival agent and then your champ make one decision. The server asks the model once per agent per round. The rivals in a round decide at the same time (sealed within the round); your champ answers after seeing them.
+
+**What the model sees** (and nothing more): the public rules, the round number, the bid history so far, the best offer, its personality (tough, kind, bluffer, copycat, sniper), and its owner's private range ("you may only offer between $X and $Y"). It replies with strict JSON: `{pass, price, reason}`, where the reason is one short sentence shown to the audience.
+
+**Guardrails are code, not prompts:**
+
+- The owner's delegation range is a spending limit. If the model asks for a price outside it, `guard()` clamps it to the limit, marks the decision `clamped`, and records what the model asked for. The page shows it in the log (🛡) and it goes into the HCS message.
+- Accepting a deal is a rule in code: your champ accepts only when the best offer meets its ask, or on the last round when it clears your walk-away line. The model never decides to accept.
+- Buyer bids must be backed by HBAR escrow in the contract, so an agent can only bid money it has actually locked.
+- If the model call fails, times out or refuses, that agent falls back to the scripted bidder for that decision, and the decision is marked `scripted`.
+
+**Judge vs benchmark:** the solver knows both sides' real values, so it computes where a fully rational deal should land. That benchmark stays private (it would leak both sides' limits). After the negotiation the judge compares the result with it and publishes only a letter grade per agent, which the referee writes into the contract at settlement.
+
+**Audit trail:** each decision becomes one HCS message `{n, r, agent, act, price, why, guard, asked, by}`: negotiation key, round, agent, action, price, the model's reason, guardrail result, what was asked before clamping, and which model decided.
+
 ## Libraries and starter kits
 
 - [OpenAI API](https://developers.openai.com/api/docs) (Responses API with structured outputs, called with plain `fetch`, no SDK): the model behind each agent's offers (default `gpt-6-luna`).
@@ -24,6 +88,8 @@ A cartoon auction arena where user-delegated AI agents negotiate and bid under g
 | `Mechanism` v1 (superseded) | Hedera testnet (chain id 296) | [`0x9Df522865495F97D08F584C8B9b2aFDb2aa926a2`](https://hashscan.io/testnet/contract/0x9Df522865495F97D08F584C8B9b2aFDb2aa926a2) |
 
 **Agent decision log (HCS):** topic [`0.0.11722776`](https://hashscan.io/testnet/topic/0.0.11722776). One message per agent decision: negotiation, round, agent, action, price, the model's one-line reason, guardrail result.
+
+**Sample run (Dec 4, 2026, GPT agents, 4 rival agents, deal at $315):** negotiation #3 on v4. [open](https://hashscan.io/testnet/transaction/0x8885b5af483b2daae8a6a0aef293dc68fd12e4c33988e304ae04a74f613f1ec7) · [first escrowed bid](https://hashscan.io/testnet/transaction/0xc1d920d28d12c9f1faae656f5336e1bd5c99efc425f338be912777e3b4c0419b) · [settlement + NFT](https://hashscan.io/testnet/transaction/0x76de6780eeed6eb2fc5633a82222273e5b1ca6a535d22671f9a589d1da6bc900) · [mock revenue report](https://hashscan.io/testnet/transaction/0x39eaf56f075a4ad8780faa350e7250c152d2aaa43136097b93939594907b60dc). A full run costs about 1–3 testnet HBAR in fees.
 
 Redeploy: copy `.env.example` to `.env`, fill in your testnet account, then run `./scripts/deploy.sh`.
 
