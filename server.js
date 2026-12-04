@@ -140,7 +140,9 @@ http.createServer(async (req, res) => {
         if (p === '/api/demo') { space.setDemo(body.on); return send(res, 200, { demo: !!body.on }); }
       } catch (err) { return send(res, 400, { error: err.message }); }
       const run = chain?.runs.get(body.key);
-      if (p === '/api/revenue' && run) { chain.revenue(run, body.amount); return send(res, 200, { ok: true }); }
+      // the mock box-office report costs the referee a tx: once per deal, and only from someone who played in it
+      const mine = run && [...space.games.values()].some(g => g.chainKey === body.key && (g.seller === user.id || g.buyers.includes(user.id)));
+      if (p === '/api/revenue' && mine) { if (!run.reported) { run.reported = true; chain.revenue(run, body.amount); } return send(res, 200, { ok: true }); }
     }
     if (req.method === 'GET' && /^\/uploads\/[0-9a-f]{64}\.jpg$/.test(p)) {
       const f = path.join(__dirname, p);
