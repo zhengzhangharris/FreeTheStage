@@ -904,7 +904,7 @@ $('#start').onclick=async()=>{
     setTimeout(()=>hud.querySelectorAll('.cf').forEach(c=>c.remove()),3400);
     const [pay,get]=sell?['riv','me']:['me','riv'];await sleep(700);
     fling('$','coinfx',pay,get,700);setTimeout(()=>fling('$','coinfx',pay,get,700),160);await fling(loot.svg,'lootfly','mid',pay,900);sparks(pay);
-    const dg=(best.price-brief.goal)*(sell?1:-1),df=(best.price-brief.floor)*(sell?1:-1),[a,b]=sell?[me,best.who]:[best.who,me],tag=id=>id===me?'YOU':R[id].owner;
+    const dg=(best.price-brief.goal)*(sell?1:-1)+0,df=(best.price-brief.floor)*(sell?1:-1)+0,[a,b]=sell?[me,best.who]:[best.who,me],tag=id=>id===me?'YOU':R[id].owner;
     log(`SOLD: ${I.name} & ${W.name}, ${cash(best.price)}`,1);await sleep(1300);
     contract=`<div class="paper"><span class="rib">OFFICIAL &amp; VERY SERIOUS</span><h3>DEAL CONTRACT</h3>
       <div class="duo"><figure>${svg(a,'happy')}<figcaption><small>SELLER · ${tag(a)}</small>${CHARS[a].name}</figcaption></figure><b>&amp;</b><figure>${svg(b,'happy')}<figcaption><small>BUYER · ${tag(b)}</small>${CHARS[b].name}</figcaption></figure></div>
