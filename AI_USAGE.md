@@ -56,5 +56,6 @@ AI tools used: **Claude (Claude Code / Claude projects)**.
 | README and PLAN: one login per device, the space, sealed orders, referee matching, joining from a phone on the same Wi-Fi, new architecture diagram | Claude wrote | - |
 | Contract text showed $-0 when the deal landed exactly on the buyer's max | Claude found it in the real two-user run and fixed it | - |
 | x402 referee service: POST answers 402 with HBAR PaymentRequirements, agents sign the transfer from their own account and retry, settlement via a facilitator; stubbed-facilitator test of 402 → pay → retry, outage and spend limit | Claude wrote | - |
+| Server: POST /referee/ruling behind x402, seller and every buyer pay 0.05 ℏ (REFEREE_FEE_HBAR) from their own account via the facilitator (X402_FACILITATOR_URL), fee line on HCS signed by the agent, an outage is logged as unpaid and the game goes on; rules only for the agent's own account | Claude wrote | - |
 
 Specs and prompts that directed the AI are kept in `docs/`.

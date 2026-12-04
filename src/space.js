@@ -137,6 +137,8 @@ function space({ dir, window = 10000, now = Date.now, rnd = Math.random } = {}) 
   }
   // one game as one participant sees it: their own side, the counterparts, public moves; prices of the protocols, the
   // benchmark and the envelopes only once the game is over (they are revealed on-chain then)
+  // the referee's x402 income: every fee an agent paid for a ruling, in all games (public on Hedera anyway)
+  const income = () => { const paid = [...games.values()].flatMap(g => g.fees || []).filter(f => f.paid); return { hbar: +paid.reduce((n, f) => n + f.amount, 0).toFixed(8), fees: paid.length }; };
   function viewGame(u, gid) {
     const g = games.get(gid);
     if (!g || (g.seller !== u.id && !g.buyers.includes(u.id))) return null;
@@ -154,7 +156,8 @@ function space({ dir, window = 10000, now = Date.now, rnd = Math.random } = {}) 
       ...(open && { benchmark: R.benchmark, spe: R.spe }) };
     const counterparts = (sell ? g.buyers : [g.seller]).map(pub);
     if (open) (g.seen ??= new Set()).add(u.id);
-    return { id: g.id, role: sell ? 'sell' : 'buy', me, counterparts, loot: g.brief.loot, scene: g.brief.scene, rules, rounds: g.rounds.map(mine), done: g.done, result: g.result, chainKey: g.chainKey };
+    return { id: g.id, role: sell ? 'sell' : 'buy', me, counterparts, loot: g.brief.loot, scene: g.brief.scene, rules, rounds: g.rounds.map(mine), done: g.done, result: g.result, chainKey: g.chainKey,
+      fees: g.fees || [], income: income() };
   }
 
   return { CHAMPS, users, listings, games, login, byToken, sell, bid, cancel, go, referee, finish, setDemo, viewSpace, viewMe, viewGame,

@@ -24,7 +24,7 @@ function refereeService({ payTo, feeHbar = 0.05, facilitator, timeoutMs = 30000 
     scheme: 'exact', payTo, network: NETWORK, price: { asset: HBAR, amount: tinybars(feeHbar) }, maxTimeoutSeconds: 120,
   })).catch(err => { reqs = null; throw err; }));
 
-  // returns {status, body, headers}; ruling() builds the paid response
+  // returns {status, body, headers}; ruling(settlement) builds the paid response
   async function handle(headers, url, ruling) {
     let accepts;
     try { accepts = await requirements(); } catch (err) { return { status: 503, body: { error: 'facilitator unavailable: ' + err.message } }; }
@@ -40,7 +40,7 @@ function refereeService({ payTo, feeHbar = 0.05, facilitator, timeoutMs = 30000 
       if (!v.isValid) return { status: 402, body: { error: v.invalidMessage || v.invalidReason || 'invalid payment' } };
       const s = await rs.settlePayment(payload, req);
       if (!s.success) return { status: 402, body: { error: s.errorMessage || s.errorReason || 'settlement failed' } };
-      return { status: 200, body: { ...ruling(), payment: { transaction: s.transaction, payer: s.payer ?? null } }, headers: { 'PAYMENT-RESPONSE': encodePaymentResponseHeader(s) } };
+      return { status: 200, body: { ...ruling(s), payment: { transaction: s.transaction, payer: s.payer ?? null } }, headers: { 'PAYMENT-RESPONSE': encodePaymentResponseHeader(s) } };
     } catch (err) {
       return { status: 503, body: { error: 'facilitator unavailable: ' + err.message } };
     }

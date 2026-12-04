@@ -11,6 +11,7 @@ const { space: makeSpace } = require('./src/space.js');
 const { decisionLog } = require('./src/hcs.js');
 const { contractNft } = require('./src/hts.js');
 const { chain: makeChain } = require('./src/onchain.js');
+const { refereeService, agentPayer } = require('./src/x402.js');
 
 if (process.env.ARENA_ENV !== 'none') try { process.loadEnvFile(path.join(__dirname, '.env')); } catch {}
 const PORT = +process.env.PORT || 8000;
@@ -21,6 +22,25 @@ if (process.env.OPENAI_API_KEY) {
 }
 const hcs = decisionLog(), chain = makeChain(), nft = chain && contractNft();
 const space = makeSpace({ dir: process.env.ARENA_DATA || path.join(__dirname, 'data'), window: +process.env.MATCH_WINDOW_MS || 10000 });
+// x402: each matched agent pays the referee for its ruling from its own Hedera account; without the agent keys the fee
+// is only simulated. The facilitator submits the signed transfers (and pays the network fee).
+const FEE = +process.env.REFEREE_FEE_HBAR || 0.05, FACILITATOR = process.env.X402_FACILITATOR_URL || 'https://x402.org/facilitator';
+const PAY_TO = process.env.REFEREE_ACCOUNT_ID || process.env.HEDERA_ACCOUNT_ID;
+const referee = PAY_TO && refereeService({ payTo: PAY_TO, feeHbar: FEE, facilitator: FACILITATOR }), payers = {};
+const payerOf = id => { const k = id.toUpperCase(), acct = process.env[`AGENT_${k}_ACCOUNT_ID`], key = process.env[`AGENT_${k}_PRIVATE_KEY`];
+  return referee && acct && key ? (payers[id] ??= agentPayer(acct, key, FEE * 2)) : null; };
+async function payReferee(g) {
+  const ids = [g.me, ...g.rivals], key = g.chainKey ?? g.id;
+  g.fees = ids.map(agent => ({ agent, amount: FEE, pending: true }));
+  await Promise.all(ids.map(async (agent, i) => {
+    const pay = payerOf(agent);
+    const r = pay ? await pay(`http://127.0.0.1:${PORT}/referee/ruling`, { game: g.id, agent }) : { simulated: true };
+    g.fees[i] = { agent, amount: FEE, ...(r.paid ? { paid: true, tx: r.tx, url: r.url } : r.simulated ? { simulated: true } : { paid: false, error: r.error }) };
+    if (!r.paid && !r.simulated) console.error(`fee unpaid (${r.error}) for ${agent} in ${g.id}`);
+    if (r.ruling?.error) console.error(`ruling for ${agent}: ${r.ruling.error}`);
+    if (!r.simulated) hcs?.submit({ n: key, agent, act: 'fee', amount: FEE, to: PAY_TO, tx: r.tx ?? null, ...(!r.paid && { unpaid: r.error }) }, agent);
+  }));
+}
 const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8' };
 const send = (res, code, body, type = 'application/json', head = {}) => { res.writeHead(code, { 'content-type': type, ...head }); res.end(type === 'application/json' ? JSON.stringify(body) : body); };
 const readJson = req => new Promise((ok, no) => { let b = ''; req.on('data', c => { b += c; if (b.length > 1e6) req.destroy(); }); req.on('end', () => { try { ok(JSON.parse(b || '{}')); } catch (e) { no(e); } }); });
@@ -47,6 +67,7 @@ function saveUpload(data) {
 async function runGame(g) {
   const run = chain?.open({ brief: g.brief, rules: g.rules, me: g.me, rivals: g.rivals });
   g.chainKey = run?.key ?? null;
+  await payReferee(g);
   const own = ownAgents(g.agents);
   for (const o of Object.values(own)) o.model = externalModel(o.url, o.name, model);
   const routed = req => (own[req.ctx.id]?.model || model)(req), history = [];
@@ -82,10 +103,21 @@ http.createServer(async (req, res) => {
   try {
     const user = space.byToken(cookie(req));
     if (req.method === 'GET' && p === '/api/health')
-      return send(res, 200, { ok: true, ai: AI, hcs: hcs?.url || null, chain: chain ? chain.ADDRESS : null, user: user ? { handle: user.handle, champ: user.champ } : null });
+      return send(res, 200, { ok: true, ai: AI, hcs: hcs?.url || null, chain: chain ? chain.ADDRESS : null, x402: { fee: FEE, facilitator: referee ? FACILITATOR : null, payTo: PAY_TO || null }, user: user ? { handle: user.handle, champ: user.champ } : null });
     if (req.method === 'GET' && p === '/api/run') {
       const run = chain?.runs.get(url.searchParams.get('key'));
       return run ? send(res, 200, chain.status(run)) : send(res, 404, { error: 'no run' });
+    }
+    // the paid ruling: the public rules of a matched game, for one of its agents, behind x402
+    if (req.method === 'POST' && p === '/referee/ruling') {
+      const b = await readJson(req), g = space.games.get(b.game);
+      if (!referee) return send(res, 503, { error: 'facilitator unavailable: no referee account' });
+      if (!g || ![g.me, ...g.rivals].includes(b.agent)) return send(res, 404, { error: 'no such agent in this game' });
+      // game ids are sequential: the rules go only to the agent's own account, anyone else's payment buys nothing
+      const R = g.rules, acct = process.env[`AGENT_${b.agent.toUpperCase()}_ACCOUNT_ID`];
+      const r = await referee.handle(req.headers, `http://${req.headers.host}${p}`, s => s.payer !== acct ? { game: g.id, agent: b.agent, error: 'paid from another account than this agent’s' } : ({ game: g.id, agent: b.agent,
+        protocol: R.protocol, firstMover: R.firstMover, mode: R.mode, rounds: R.rounds, step: R.step, terms: R.terms.map(t => ({ label: t.label, value: t.value })), chainKey: g.chainKey }));
+      return send(res, r.status, r.body, 'application/json', r.headers);
     }
     if (req.method === 'POST' && p === '/api/login') {
       const b = await readJson(req), u = space.login(b.handle, b.champ);
