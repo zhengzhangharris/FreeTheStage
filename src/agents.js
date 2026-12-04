@@ -1,6 +1,8 @@
-// Agent brains for the local server. Each agent asks a model (OpenAI by default, Claude optional) for a decision:
-// rivals return {pass, price, reason}; the user's champ returns {action: accept|counter|pass, price, reason}.
+// Agent brains. Each agent asks a model (OpenAI by default, Claude optional) for a decision that follows the referee's
+// protocol: in its proposing turn an agent returns {pass, price, reason}; as the responder it returns {accept, reason}.
 // The guardrail (delegation range) is enforced here in code and always wins over the model.
+// Runs in node (server) and in the browser (offline mode with scriptedModel), so both follow the same protocol code.
+(function () {
 const CLAUDE_MODEL = 'claude-haiku-5-5';
 const STYLE = {
   hard: 'You are tough: you barely move until the very end.',
@@ -16,10 +18,10 @@ const SCHEMA = {
   additionalProperties: false,
 };
 
-const CHAMP_SCHEMA = {
+const RESPOND_SCHEMA = {
   type: 'object',
-  properties: { action: { type: 'string', enum: ['accept', 'counter', 'pass'] }, price: { type: 'integer' }, reason: { type: 'string' } },
-  required: ['action', 'price', 'reason'],
+  properties: { accept: { type: 'boolean' }, reason: { type: 'string' } },
+  required: ['accept', 'reason'],
   additionalProperties: false,
 };
 
@@ -70,97 +72,104 @@ function claudeModel(client) {
 
 // offline fallback: the same shape of decision, from a fixed formula
 const scriptedModel = async ({ ctx }) => {
-  const { round, rounds, lo, hi, toward, style, champ } = ctx, t = round / rounds;
-  if (champ) { // old safe rule: accept when the best offer meets the ask, or on the last round when it clears the walk-away line
-    const ask = r10(toward === 'down' ? hi + (lo - hi) * t : lo + (hi - lo) * t), up = toward === 'down', b = champ.best;
-    const meets = up ? b >= ask : b <= ask, ok = up ? b >= lo : b <= hi;
-    return { action: meets || (round === rounds && ok) ? 'accept' : 'counter', price: ask, reason: 'Sticking to my plan.', source: 'scripted' };
+  const { round, rounds, lo, hi, toward, style, respond } = ctx, t = round / rounds;
+  if (respond) { // accept when the offer meets a scripted ask that eases over time, or on the last round when it is in range
+    const ask = r10(toward === 'down' ? hi + (lo - hi) * t : lo + (hi - lo) * t), p = respond.price;
+    const meets = toward === 'down' ? p >= ask : p <= ask, ok = p >= lo && p <= hi;
+    return { accept: meets || (round === rounds && ok), reason: 'Sticking to my plan.', source: 'scripted' };
   }
   if (style === 'snipe' && round < rounds) return { pass: true, price: 0, reason: '…', source: 'scripted' };
   const k = { hard: t ** 2.6, soft: t ** 0.5, bluff: Math.min(1, t * 0.9), echo: t * 0.7, snipe: 1 }[style] ?? t;
   const [from, to] = toward === 'up' ? [lo, hi] : [hi, lo];
-  return { pass: false, price: r10(from + (to - from) * k), reason: 'Sticking to my plan.', source: 'scripted' };
+  return { pass: false, price: Math.min(hi, Math.max(lo, r10(from + (to - from) * k))), reason: 'Sticking to my plan.', source: 'scripted' };
 };
 
 const money = p => '$' + p;
 const historyText = (h, nm) => h.length ? h.map(e => `round ${e.round}: ${nm(e.who)} ${e.action || e.type}${e.price ? ' ' + money(e.price) : ''}`).join('\n') : 'none yet';
 
-function prompts({ name, style, side, round, rules, history, best, lo, hi, goal, role, champ, nm = id => id }) {
-  const reply = champ
-    ? 'action ("accept" takes the best offer now and closes the deal at that price; "counter" names the price you would accept, your ask; "pass" holds without a new number), price (your ask in whole dollars), reason'
-    : 'pass (true to skip this round), price (whole dollars), reason';
-  const system = `You are ${name}, an AI agent negotiating on behalf of your owner in a public auction. ${STYLE[style] || ''}
+const sellerProposes = (rules, round) => (rules.firstMover !== 'buyer') !== (rules.mode !== 'oneSided' && round % 2 === 0);
+function protocolText(rules) {
+  const first = rules.firstMover === 'buyer' ? 'buyer' : 'seller';
+  return `The referee's protocol: the ${first} side proposes first; ${rules.mode === 'oneSided' ? `the ${first} side proposes every round and the other side can only accept or reject` : 'after a rejection the other side proposes next (alternating offers)'}; at most ${rules.rounds} rounds; a proposal only stands for its own round.`;
+}
+
+function prompts({ name, style, side, round, rules, history, lo, hi, goal, task, respond, nm = id => id }) {
+  const reply = respond ? 'accept (true to take the offer now and close the deal at that price), reason' : 'pass (true to make no proposal this round), price (whole dollars), reason';
+  const system = `You are ${name}, an AI agent negotiating on behalf of your owner. ${STYLE[style] || ''}
 Reply with a JSON decision: ${reply} (one short, playful sentence the audience will see; never reveal your limit).`;
-  const prompt = `Public rules: ${rules.rounds} rounds, minimum step ${money(rules.step)}, price range ${money(rules.minPrice)}-${money(rules.maxPrice)}.
+  const prompt = `${protocolText(rules)}
+Public price range ${money(rules.minPrice)}-${money(rules.maxPrice)}, minimum step ${money(rules.step)}.
 It is round ${round} of ${rules.rounds}. You are the ${side}.
-Bid history:\n${historyText(history, nm)}
-Best offer so far: ${best ? money(best.price) + ' by ' + nm(best.who) : 'none'}.
-${role}
-Your owner's private range: you may only offer between ${money(lo)} and ${money(hi)}.${goal ? ` Your owner hopes for about ${money(goal)}.` : ''}`;
+History:\n${historyText(history, nm)}
+${task}${round === rules.rounds ? ' This is the LAST round: if no proposal is accepted now, there is no deal.' : ''}
+Your owner's private range: you may only agree between ${money(lo)} and ${money(hi)}.${goal ? ` Your owner hopes for about ${money(goal)}.` : ''}`;
   return { system, prompt };
 }
 
+const esc = r => String(r || '').slice(0, 160).replace(/[<>&]/g, ch => ({ '<': '&lt;', '>': '&gt;', '&': '&amp;' })[ch]);
 async function decide(model, p, ctx) {
   let d;
-  try { d = await model({ ...prompts(p), ctx, ...(p.champ && { schema: CHAMP_SCHEMA }) }); } catch (err) { d = { ...(await scriptedModel({ ctx })), error: err.message }; }
-  d.reason = String(d.reason || '').slice(0, 160).replace(/[<>&]/g, ch => ({ '<': '&lt;', '>': '&gt;', '&': '&amp;' })[ch]);
-  if (p.champ) return { action: ['accept', 'counter', 'pass'].includes(d.action) ? d.action : 'counter', reason: d.reason, source: d.source, ...guard(d.price, p.lo, p.hi), ...(d.error && { error: d.error }) };
-  if (d.pass) return { pass: true, reason: d.reason, source: d.source };
-  return { pass: false, reason: d.reason, source: d.source, ...guard(d.price, p.lo, p.hi), ...(d.error && { error: d.error }) };
+  try { d = await model({ ...prompts(p), ctx, ...(p.respond && { schema: RESPOND_SCHEMA }) }); } catch (err) { d = { ...(await scriptedModel({ ctx })), error: err.message }; }
+  const base = { reason: esc(d.reason), source: d.source, ...(d.error && { error: d.error }) };
+  if (p.respond) return { ...base, accept: !!d.accept };
+  if (d.pass) return { ...base, pass: true };
+  return { ...base, pass: false, ...guard(d.price, p.lo, p.hi) };
 }
 
-// one round: every rival may bid, then the user's champ answers. Same event shape as the page's ArenaAI.playRound.
-async function playRound({ brief, rules, round, me, rivals, best, history = [], agents = {} }, model) {
+// One protocol round. The proposing side names prices; the responding side may only accept or reject.
+// Accepting outside the owner's range is blocked in code and recorded as a clamp. Event shapes:
+// offer {who, price}, pass {who}, accept {who, price, with}, reject {who}, walk {who} (last round, no deal).
+async function playRound({ brief, rules, round, me, rivals, history = [], agents = {} }, model) {
   const sell = brief.role === 'sell', last = round === rules.rounds, ev = [], nm = id => agents[id]?.name || id;
-  const better = p => !best || (sell ? p > best.price : p < best.price);
-  const order = rules.rotate ? rivals.map((_, i) => rivals[(i + round - 1) % rivals.length]) : rivals;
-  // DUEL (two parties): the other side is a full agent too. It may accept the seller's current ask, counter, or pass.
-  const duel = !!rules.duel, lastAsk = duel ? [...history].reverse().find(e => e.who === me && e.type !== 'offer' && e.price != null)?.price ?? null : null;
-  const range = id => { const lim = Math.round(rules.lims[id]); return sell ? [rules.minPrice, lim] : [lim, rules.maxPrice]; };
-  // rivals decide at the same time (sealed within a round), then offers are applied in order
-  const ds = await Promise.all(order.map(id => {
+  const champProposes = sellerProposes(rules, round) === sell;
+  const range = id => {
+    if (id === me) return sell ? [brief.floor, rules.maxPrice] : [rules.minPrice, brief.floor];
+    const lim = Math.round(rules.lims[id]);
+    return sell ? [rules.minPrice, lim] : [lim, rules.maxPrice];
+  };
+  const sideOf = id => ((id === me) === sell ? 'seller' : 'buyer');
+  const toward = id => (sideOf(id) === 'seller' ? 'down' : 'up');
+  const ask = (id, extra) => {
     const a = agents[id] || {}, [lo, hi] = range(id);
-    const role = duel
-      ? `You represent Party B, a real person who wants to buy. ${lastAsk != null ? `The seller's current ask is ${money(lastAsk)}: "accept" buys at that price now.` : 'The seller has not named an ask yet, so do not accept yet.'} "counter" names your bid (it must beat your last bid). ${last ? 'This is the LAST round: if nobody accepts, there is no deal.' : 'Raise your bid over time only if needed.'}`
-      : sell ? 'You want to buy as cheaply as possible but must beat the best offer by at least the minimum step to lead.' : 'You want to sell as high as possible but must undercut the best offer by at least the minimum step to lead.';
-    return decide(model, { nm, champ: duel, name: a.name || id, style: a.style, side: sell ? 'buyer' : 'seller', round, rules, history, best, lo, hi, goal: a.goal, role },
-      { round, rounds: rules.rounds, lo, hi, toward: sell ? 'up' : 'down', style: a.style, ...(duel && { champ: { best: lastAsk } }) });
-  }));
-  for (const [i, id] of order.entries()) {
-    const d = ds[i], [lo, hi] = range(id), base = { who: id, reason: d.reason, source: d.source, ...(duel && { action: d.action }) };
-    if (duel && d.action === 'accept' && lastAsk != null && lastAsk >= lo && lastAsk <= hi) {
-      ev.push({ ...base, type: 'accept', price: lastAsk, guard: 'ok', say: `ACCEPTED <b>${money(lastAsk)}</b> · ${d.reason}` });
-      return ev;
-    }
-    if (duel && d.action === 'accept') { // blocked: the ask is outside this owner's range (or there is no ask yet)
-      const g = guard(lastAsk ?? d.price, lo, hi);
-      Object.assign(d, { pass: false, price: g.price, guard: lastAsk != null ? 'clamped' : g.guard, asked: lastAsk ?? g.asked }, lastAsk != null && { blocked: 'accept' });
-    }
-    if (duel) d.pass = d.action === 'pass';
-    const extra = d.blocked ? { blocked: d.blocked } : {};
-    if (d.pass || !better(d.price)) { ev.push({ ...base, type: 'pass', say: d.pass ? d.reason : 'Outbid. I’ll sit this one out.', guard: d.guard, ...(d.blocked && { asked: d.asked }), ...extra, ...(!d.pass && { tried: d.price }) }); continue; }
-    best = { who: id, price: d.price };
-    ev.push({ ...base, type: 'offer', price: d.price, say: d.reason, guard: d.guard, asked: d.asked, ...extra });
-  }
-  // the champ decides: accept the best offer, counter with an ask, or pass. Code blocks any accept outside the owner's range.
-  if (!best) { if (last) ev.push({ who: me, type: 'walk', action: 'pass', say: 'Nobody showed up. I’m walking away.', reason: 'No offers at all.', source: 'rule' }); return ev; }
-  const [lo, hi] = sell ? [brief.floor, rules.maxPrice] : [rules.minPrice, brief.floor];
-  const c = agents[me] || {};
-  const d = await decide(model, { nm, champ: true, name: c.name || me, style: c.style, side: sell ? 'seller' : 'buyer', round, rules, history: [...history, ...ev.map(e => ({ round, ...e }))], best, lo, hi, goal: brief.goal,
-    role: `You represent the user. The best offer is ${money(best.price)} by ${nm(best.who)}. Accept it, counter with your ask, or pass. ${last ? 'This is the LAST round: anything but accept means no deal.' : 'Lower your ask over time only if needed to close a deal.'}` },
-    { round, rounds: rules.rounds, lo, hi, toward: sell ? 'down' : 'up', style: c.style, champ: { best: best.price } });
-  const inRange = sell ? best.price >= lo : best.price <= hi;
-  const base = { who: me, action: d.action, reason: d.reason, source: d.source };
-  if (d.action === 'accept' && inRange) {
-    ev.push({ ...base, type: 'accept', price: best.price, ask: best.price, guard: 'ok', say: `ACCEPTED <b>${money(best.price)}</b> · ${d.reason}` });
+    return { nm, name: a.name || nm(id), style: a.style, side: sideOf(id), round, rules, history: [...history, ...ev.map(e => ({ round, ...e }))], lo, hi, goal: id === me ? brief.goal : a.goal, ...extra };
+  };
+  const ctx = (id, extra) => { const [lo, hi] = range(id); return { round, rounds: rules.rounds, lo, hi, toward: toward(id), style: agents[id]?.style, ...extra }; };
+  const respond = async (id, offer) => {
+    const d = await decide(model, ask(id, { respond: true, task: `${nm(offer.who)} proposes ${money(offer.price)}. You may only accept or reject.` }), ctx(id, { respond: { price: offer.price } }));
+    const [lo, hi] = range(id), ok = offer.price >= lo && offer.price <= hi, base = { who: id, reason: d.reason, source: d.source };
+    if (d.accept && ok) return { ...base, type: 'accept', price: offer.price, with: offer.who, guard: 'ok', say: `ACCEPTED <b>${money(offer.price)}</b> · ${d.reason}` };
+    if (d.accept) return { ...base, type: 'reject', guard: 'clamped', blocked: 'accept', asked: offer.price, say: `${d.reason}` };
+    return { ...base, type: 'reject', say: d.reason };
+  };
+  const walk = () => ev.push({ who: me, type: 'walk', say: 'No deal. I’m walking away.', reason: 'The last round ended without a deal.', source: 'rule' });
+
+  if (champProposes) {
+    const prev = [...history].reverse().find(e => e.who === me && e.type === 'offer')?.price;
+    const d = await decide(model, ask(me, { task: 'This round you propose: name the price you want.' }), ctx(me));
+    const [lo, hi] = range(me), g = d.pass ? { price: prev ?? (sell ? hi : lo), guard: 'ok' } : d;
+    const offer = { who: me, type: 'offer', price: g.price, say: d.reason, reason: d.reason, guard: g.guard, asked: g.asked, source: d.source };
+    ev.push(offer);
+    const rs = await Promise.all(rivals.map(id => respond(id, offer)));
+    for (const r of rs) { ev.push(r); if (r.type === 'accept') return ev; }
+    if (last) walk();
     return ev;
   }
-  const blocked = d.action === 'accept', g = blocked ? { ...guard(best.price, lo, hi), blocked: 'accept' } : d;
-  const ask = d.action === 'pass' ? (sell ? hi : lo) : g.price;
-  const rest = { ...base, ask, guard: g.guard, asked: g.asked, ...(blocked && { blocked: 'accept' }) };
-  if (last) ev.push({ ...rest, type: 'walk', say: d.reason || 'Nope. I’m walking away.' });
-  else ev.push({ ...rest, type: 'reject', say: d.action === 'pass' ? `${d.reason} I’ll wait.` : `${d.reason} <b>${money(ask)}</b>.` });
+  // the rivals propose at the same time (sealed within the round); the champ answers the best proposal
+  const ds = await Promise.all(rivals.map(id => decide(model, ask(id, { task: 'This round you propose: name your price.' }), ctx(id))));
+  let best = null;
+  rivals.forEach((id, i) => {
+    const d = ds[i], base = { who: id, reason: d.reason, source: d.source };
+    if (d.pass) return ev.push({ ...base, type: 'pass', say: d.reason });
+    ev.push({ ...base, type: 'offer', price: d.price, say: d.reason, guard: d.guard, asked: d.asked });
+    if (!best || (sell ? d.price > best.price : d.price < best.price)) best = { who: id, price: d.price };
+  });
+  if (!best) { if (last) walk(); return ev; }
+  const r = await respond(me, best);
+  ev.push(r.type === 'reject' && last ? { ...r, type: 'walk' } : r);
   return ev;
 }
 
-module.exports = { guard, playRound, openaiModel, claudeModel, scriptedModel };
+const api = { guard, playRound, sellerProposes, openaiModel, claudeModel, scriptedModel };
+if (typeof module === 'object' && module.exports) module.exports = api;
+else globalThis.Agents = api;
+})();

@@ -44,6 +44,7 @@ http.createServer(async (req, res) => {
         if (run) chain.bids(run, body.round, events);
         return send(res, 200, events);
       }
+      if (url.pathname === '/api/finish' && run) { chain.finish(run); return send(res, 200, { ok: true }); }
       if (url.pathname === '/api/settle' && run) {
         chain.settle(run, body).then(() => hcs?.submit({ n: run.key, id: run.id?.toString() ?? null, act: body.deal ? 'settled' : 'no deal', price: body.deal ? body.price : null, grades: body.grades }));
         return send(res, 200, { ok: true });

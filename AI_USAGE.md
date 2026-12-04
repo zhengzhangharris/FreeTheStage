@@ -34,5 +34,6 @@ AI tools used: **Claude (Claude Code / Claude projects)**.
 | DUEL mode: Party A and Party B each enter a private brief (hand-over screen), two GPT agents negotiate live with per-side guardrails, either side may accept; contract reveals both envelopes; tests and testnet run | Claude drafted code, tests and docs from spec and ran it on testnet | Mark: spec |
 | Referee solver (placeholder): objectives (seller / fair), 16 candidate protocols, backward-induction SPE per protocol in integer math, protocol choice, shared test vectors | Claude drafted code and tests from spec | Mark: spec, real solver to come |
 | Mechanism v5: protocol stored at open and enforced per bid/accept, on-chain accept, public spePrice() cross-tested with the solver, benchmark commit + verifyBenchmark after reveal; forge tests; testnet deploy | Claude drafted the contract and tests from spec and deployed to testnet | Mark: spec, testnet account |
+| Referee goal tiles (max seller revenue / fairest), referee announcement card, agents (GPT and offline scripted, one shared engine) follow the chosen protocol; server moves to v5 with on-chain accept, reveals and benchmark verification | Claude drafted code and tests from spec and ran it on testnet | Mark: spec |
 
 Specs and prompts that directed the AI are kept in `docs/`.

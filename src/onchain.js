@@ -1,17 +1,21 @@
-// Runs a negotiation on the Mechanism v4 contract with each agent signing from its own Hedera account.
+// Runs a negotiation on the Mechanism v5 contract with each agent signing from its own Hedera account. The referee's
+// protocol is stored at open and enforced by the contract; the referee commits to the SPE benchmark and verifies it after reveal.
 // Game dollars map to on-chain units: $10 = 1 unit = 0.01 HBAR. The referee (operator in .env) settles.
 const e = require('ethers');
+const { spePrice } = require('./solver.js');
 
-const ADDRESS = '0xfd3eCCfE55667EB3183bb431fbd6869d87D4F549';
-const RULES = '(uint32 rounds,uint256 minPrice,uint256 maxPrice,uint256 step)';
+const ADDRESS = '0x942E89ECEc86Dbff936159ED3243125d5d000591';
+const RULES = '(uint8 rounds,bool sellerFirst,bool alternating,uint8 objective,uint16 deltaBps,uint256 minPrice,uint256 maxPrice,uint256 step)';
 const ABI = [
-  `function open(bool sells,address referee,${RULES} rules,bytes32 commitment) returns (uint256)`,
+  `function open(bool sells,address referee,${RULES} rules,bytes32 commitment,bytes32 benchmarkCommit) returns (uint256)`,
+  'function accept(uint256 id,uint8 round,address proposer) payable',
+  'function verifyBenchmark(uint256 id,address counterparty,uint256 price,bytes32 salt)',
   'function join(uint256 id,bytes32 commitment)',
   'function bid(uint256 id,uint8 round,uint256 price) payable',
   'function settle(uint256 id,address winner,bool deal,uint256 price,bytes1 sellerGrade,bytes1 buyerGrade)',
   'function reveal(uint256 id,uint256 value,bytes32 salt)',
   'function reportRevenue(uint256 id,uint256 amount)',
-  `event Opened(uint256 indexed id,address indexed opener,bool openerSells,address referee,${RULES} rules)`,
+  `event Opened(uint256 indexed id,address indexed opener,bool openerSells,address referee,${RULES} rules,bytes32 benchmarkCommit)`,
 ];
 const WEI_PER_UNIT = 10n ** 16n; // 0.01 HBAR over JSON-RPC (18 decimals); the EVM sees 1e6 tinybars
 const TOP_UP_BELOW = e.parseEther('2'), TOP_UP_TO = e.parseEther('5');
@@ -54,11 +58,19 @@ function chain() {
     const value = { [me]: brief.floor, ...Object.fromEntries(rivals.map(id => [id, Math.round(rules.lims[id])])) };
     const seal = id => e.solidityPackedKeccak256(['uint256', 'bytes32'], [units(value[id]), salt[id]]);
     const r = { min: Math.floor(rules.minPrice / 10), max: Math.ceil(rules.maxPrice / 10) };
-    const run = { key, me, rivals, sells, salt, value, r, escrow: {}, txs: [], errors: [], queue: Promise.resolve(), id: null, done: false };
+    // the benchmark: SPE price of the protocol between the champ and the best-placed rival (the solver's counterparty)
+    const cp = rivals.reduce((a, b) => ((sells ? value[b] > value[a] : value[b] < value[a]) ? b : a));
+    const [floor, cap] = sells ? [units(value[me]), units(value[cp])] : [units(value[cp]), units(value[me])];
+    const sellerFirst = rules.firstMover === 'seller', alternating = rules.mode !== 'oneSided', DELTA = 9000;
+    const price = spePrice(floor, cap, sellerFirst, alternating, rules.rounds, DELTA);
+    const bench = { cp, floor, cap, price, salt: e.hexlify(e.randomBytes(32)) };
+    const benchCommit = price == null ? e.ZeroHash : e.solidityPackedKeccak256(['uint256', 'uint256', 'uint256', 'bytes32'], [price, floor, cap, bench.salt]);
+    const run = { key, me, rivals, sells, salt, value, r, bench, escrow: {}, txs: [], errors: [], queue: Promise.resolve(), id: null, done: false };
     runs.set(key, run);
     step(run, async () => {
       await topUp([me, ...rivals]);
-      const tx = await send(run, 'Rules + sealed envelope (open)', () => as(me).open(sells, referee.address, [rules.rounds, r.min, r.max, Math.max(1, units(rules.step))], seal(me)));
+      const tx = await send(run, 'Protocol + sealed envelope + benchmark commitment (open)', () => as(me).open(sells, referee.address,
+        [rules.rounds, sellerFirst, alternating, rules.objective === 'seller' ? 0 : 1, DELTA, r.min, r.max, Math.max(1, units(rules.step))], seal(me), benchCommit));
       const rc = tx && await provider.getTransactionReceipt(tx.hash);
       const log = rc?.logs.map(l => { try { return as(me).interface.parseLog(l); } catch { return null; } }).find(l => l?.name === 'Opened');
       if (!log) throw new Error('open failed');
@@ -68,28 +80,49 @@ function chain() {
     return run;
   }
 
-  // every offer and every ask is a bid from the agent's own account; buyer-side bids carry escrow
+  const isBuyer = (run, who) => (who === run.me) !== run.sells;
+  const backed = (run, who, p) => { // buyer escrow top-up so the contract sees the price fully backed
+    if (!isBuyer(run, who)) return 0n;
+    const extra = Math.max(0, p - (run.escrow[who] || 0));
+    run.escrow[who] = Math.max(run.escrow[who] || 0, p);
+    return BigInt(extra) * WEI_PER_UNIT;
+  };
+  const clampU = (run, price) => Math.min(run.r.max, Math.max(run.r.min, units(price)));
+
+  // proposals are bids from the proposer's own account (the contract checks it is their turn); an accept is its own tx
   function bids(run, round, events) {
     step(run, async () => {
       if (run.id == null) return;
-      await Promise.all(events.filter(ev => ev.type === 'offer' || ev.ask != null).map(ev => {
-        const who = ev.who, p = Math.min(run.r.max, Math.max(run.r.min, units(ev.price ?? ev.ask)));
-        const buyer = (who === run.me) !== run.sells;
-        const extra = buyer ? Math.max(0, p - (run.escrow[who] || 0)) : 0;
-        if (buyer) run.escrow[who] = Math.max(run.escrow[who] || 0, p);
-        return send(run, `round ${round}: ${who} bids ${p} units${extra ? ` (+${extra / 100} HBAR escrow)` : ''}`,
-          () => as(who).bid(run.id, round, p, { value: BigInt(extra) * WEI_PER_UNIT }));
+      await Promise.all(events.filter(ev => ev.type === 'offer').map(ev => {
+        const p = clampU(run, ev.price), v = backed(run, ev.who, p);
+        return send(run, `round ${round}: ${ev.who} proposes ${p} units${v ? ` (+${Number(v / WEI_PER_UNIT) / 100} HBAR escrow)` : ''}`, () => as(ev.who).bid(run.id, round, p, { value: v }));
       }));
+      const acc = events.find(ev => ev.type === 'accept');
+      if (acc) {
+        const p = clampU(run, acc.price), v = backed(run, acc.who, p);
+        await send(run, `round ${round}: ${acc.who} accepts ${p} units from ${acc.with}`, () => as(acc.who).accept(run.id, round, wallet(acc.with).address, { value: v }));
+      }
     });
   }
 
+  // after the last move: every agent opens its envelope, then the referee reveals the benchmark and the contract recomputes it
+  function finish(run) {
+    return (run.finishing ??= step(run, async () => {
+      if (run.id == null) return;
+      await Promise.all([run.me, ...run.rivals].map(id => send(run, `${id} reveals its envelope`, () => as(id).reveal(run.id, units(run.value[id]), run.salt[id]))));
+      const b = run.bench;
+      if (b.price != null && await send(run, 'Benchmark verified on-chain (spePrice recomputed from the envelopes)',
+        () => as('referee').verifyBenchmark(run.id, wallet(b.cp).address, b.price, b.salt))) run.verified = true;
+    }));
+  }
+
   function settle(run, { winner, deal, price, grades }) {
+    finish(run);
     return step(run, async () => {
       if (run.id == null) return;
-      const p = deal ? Math.min(run.r.max, Math.max(run.r.min, units(price))) : 0;
+      const p = deal ? clampU(run, price) : 0;
       await send(run, deal ? 'Settlement: pay seller, refund the rest, mint contract NFT' : 'Settlement: no deal, refund all escrow',
         () => as('referee').settle(run.id, deal ? wallet(winner).address : e.ZeroAddress, deal, p, e.hexlify(e.toUtf8Bytes(grades.seller)), e.hexlify(e.toUtf8Bytes(grades.buyer))));
-      await Promise.all([run.me, ...run.rivals].map(id => send(run, `${id} reveals its envelope`, () => as(id).reveal(run.id, units(run.value[id]), run.salt[id]))));
       run.done = true;
     });
   }
@@ -97,9 +130,10 @@ function chain() {
   const revenue = (run, amount) => step(run, () => run.id != null && send(run, 'Moment box office (mock): revenue report', () => as('referee').reportRevenue(run.id, units(amount))));
 
   const status = run => ({ id: run.id?.toString() ?? null, done: run.done, txs: run.txs, errors: run.errors,
+    benchmark: run.verified ? { price: run.bench.price, floor: run.bench.floor, cap: run.bench.cap, unit: '$10' } : null,
     nft: run.done && run.id != null ? `https://hashscan.io/testnet/contract/${ADDRESS}` : null });
 
-  return { ADDRESS, runs, open, bids, settle, revenue, status, address: id => wallet(id).address };
+  return { ADDRESS, runs, open, bids, finish, settle, revenue, status, address: id => wallet(id).address };
 }
 
 module.exports = { chain, units };
