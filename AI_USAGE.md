@@ -22,5 +22,6 @@ AI tools used: **Claude (Claude Code / Claude projects)**.
 | Page on-chain flow: one-tx open, one-tx settle (bids, grades, NFT), reveal button | Claude drafted code from spec and tested it on testnet | Mark: spec, testnet account, review |
 | Mock Moment box office: reportRevenue event (v3 redeploy) + page step | Claude drafted code from spec and tested it on testnet | Mark: spec, testnet account, review |
 | PLAN.md revised for Smartest DeFi Agent | Claude rewrote the plan from Mark's approved direction | Mark: direction, prize reading, approval |
+| .env.example: Claude key, agent account and HCS topic entries | Claude drafted from spec | Mark: spec, fills ANTHROPIC_API_KEY |
 
 Specs and prompts that directed the AI are kept in `docs/`.
