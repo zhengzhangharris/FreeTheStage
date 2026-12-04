@@ -240,6 +240,11 @@ input[type=range]::-moz-range-thumb{width:24px;height:24px;border-radius:50%;bac
 #log li.sys{background:none;color:var(--dim);padding:0 2px;font:400 13px var(--display);letter-spacing:.05em}
 
 /* ---------- cartoon contract ---------- */
+.sheet{position:fixed;inset:0;z-index:30;background:rgba(10,13,34,.7);overflow:auto;padding:16px;display:grid;place-items:start center}
+.sheet>div{box-sizing:border-box;min-width:0;width:100%;max-width:560px;background:var(--cream);color:#3a2408;border-radius:20px;border:4px solid #4a2a0e;padding:16px;display:flex;flex-direction:column;gap:10px;font:500 14px/1.4 var(--body)}
+.sheet h3{font-size:26px;color:#a8431e;text-align:center}.sheet h4{font:400 16px var(--display);color:#4a2a0e;margin:6px 0 0}.sheet p{margin:0}.sheet a{color:#c73a52;font-weight:600}
+.sheet .tw{overflow-x:auto}.sheet table{width:100%;border-collapse:collapse;font-size:12.5px}.sheet th,.sheet td{padding:4px 5px;border-bottom:1px solid #d9b77c;text-align:left}.sheet th{font-weight:700}.sheet tr.win{background:#ffe08a;font-weight:700}
+.det{align-self:center;font-size:14px;padding:7px 16px}
 .veil{position:fixed;inset:0;z-index:20;background:rgba(10,13,34,.82);overflow:auto;display:grid;place-items:center;
   padding:max(20px,env(safe-area-inset-top,0px)) 18px max(20px,env(safe-area-inset-bottom,0px))}
 .paper{position:relative;width:100%;max-width:380px;background:radial-gradient(circle at 20% 15%,#fff8e8 0 30%,#0000 60%),#f8e3b4;color:#4a2a0e;
@@ -370,6 +375,7 @@ input[type=range]::-moz-range-thumb{width:24px;height:24px;border-radius:50%;bac
   </section>
 </div>
 <div class="veil" id="veil" hidden></div>
+<div class="sheet" id="sheet" hidden></div>
 
 <script src="src/solver.js"></script><script src="src/judge.js"></script><script src="src/agents.js"></script>
 <script>
@@ -526,6 +532,24 @@ function renderBox(){
     <p>Tickets sold: <b>${cash(box.rev)}</b>${tx?' · '+link(tx.url,'revenue report'):''}</p>${box.status?`<p>${box.status}</p>`:''}`;
   $('#sim').hidden=true;
 }
+// the referee's full reasoning; prices and inputs only after the envelopes are opened (before that they would leak the deal zone)
+function details(){
+  const r=rules,P=r.protocol,open=!!r.opened,B=r.benchmark,o=onchain,tx=l=>o?.txs?.find(t=>t.label.startsWith(l)),addr=srv.chain;
+  const why=r.objective==='seller'?'Goal “max seller revenue”: the referee picks the protocol with the highest fair (SPE) price; fewer rounds win ties.':'Goal “fairest deal”: the referee picks the protocol whose fair (SPE) split of the gains is closest to 50/50; fewer rounds win ties.';
+  const row=c=>`<tr class="${c.chosen?'win':''}"><td>${c.firstMover==='seller'?'Seller':'Buyer'}</td><td>${c.mode==='alternating'?'Alternating':'One-sided'}</td><td>${c.rounds}</td>${open?`<td>${cash(c.price)}</td><td>${cash(c.sellerSurplus)}</td><td>${cash(c.buyerSurplus)}</td>`:''}<td>${c.chosen?'✓':''}</td></tr>`;
+  $('#sheet').innerHTML=`<div><h3>🔍 HOW THE REFEREE DECIDED</h3>
+    <h4>GOAL</h4><p>${OBJ[r.objective].em} ${OBJ[r.objective].name}. ${why}</p>
+    <h4>TONIGHT’S PROTOCOL</h4><p>${Solver.describe(P)}. In each round the proposing side names a price and the other side can only accept or reject.</p>
+    <h4>INPUTS</h4><p>${open?`Seller’s walk-away ${cash(B.floor)}, buyer’s max ${cash(B.cap)} (deal zone ${cash(B.cap-B.floor)}), patience δ = ${Solver.DELTA_BPS/10000} per round. Fair price under tonight’s protocol: <b>${cash(B.mid)}</b>.`:'Both sides’ numbers are sealed until the negotiation ends. Prices appear here after the envelopes are opened.'}</p>
+    <h4>EVERY PROTOCOL THE REFEREE TRIED</h4>
+    <div class="tw"><table><tr><th>Opens</th><th>After a “no”</th><th>Rounds</th>${open?'<th>Fair price</th><th>Seller gains</th><th>Buyer gains</th>':''}<th>Chosen</th></tr>${r.candidates.map(row).join('')}</table></div>
+    <h4>WHAT IS A “FAIR PRICE” (SPE)?</h4><p>If both sides were perfectly rational and knew everything, this is where they would land. The referee works backwards from the last round: whoever proposes last can take everything, so one round earlier the proposer only has to offer the other side what waiting would be worth to them (a little less, because waiting costs: each round the gains shrink by δ). Repeating this back to round 1 gives the subgame-perfect equilibrium price. One-sided protocols give the proposer everything, because the other side can never counter.</p>
+    <h4>ON-CHAIN</h4><p>${addr?`Choosing the protocol runs on the local server (it needs the private numbers). The fair-price formula is public in the contract (<code>spePrice</code>), the protocol is enforced on every bid, and the fair price was committed as a hash before bidding and checked after the envelopes were opened.<br>
+      ${[[tx('Protocol'),'Open: protocol + benchmark commitment'],[tx('Benchmark verified'),'Benchmark verified on-chain']].filter(x=>x[0]).map(([t,l])=>link(t.url,l)).join(' · ')}${tx('Protocol')?' · ':''}${link('https://hashscan.io/testnet/contract/'+addr,'Contract code on HashScan')}`:'Offline demo: no chain. With the local server, every step is on Hedera testnet.'}</p>
+    <button class="cta" id="closeD">GOT IT</button></div>`;
+  $('#sheet').hidden=false;$('#closeD').onclick=()=>$('#sheet').hidden=true;
+}
+document.addEventListener('click',e=>{if(e.target.closest('[data-details]'))details()});
 function renderVerdict(){
   const e=$('#vchain');if(!e)return;const t=onchain?.txs?.find(t=>t.label.startsWith('Benchmark verified'));
   e.innerHTML=!onchain?'Offline demo: the referee computed this in your browser.':t?`✅ ${link(t.url,'Benchmark verified on Hedera')}: the contract recomputed the fair price from the opened envelopes and it matches the commitment made before bidding.`:'⏳ Opening the envelopes and verifying the benchmark on Hedera…';
@@ -657,7 +681,7 @@ $('#send').onclick=async()=>{
   mood('host','talk');anim('host','hop');say('host',P?`${Solver.describe(P)} · Goal: ${goal}!`:'No deal possible: the price ranges don’t overlap!');await fling('','envfx card','ref','out',700);
   $('#rules').innerHTML=P?`<h3>THE REFEREE’S RULES</h3><p class="announce">📣 ${Solver.describe(P)} · Goal: ${goal}</p><div><b>GOAL</b>${OBJ[rules.objective].em} ${goal}</div><div><b>FIRST MOVE</b>${first} opens</div>
     <div><b>AFTER A “NO”</b>${P.mode==='alternating'?'The other side proposes next':`${first} proposes again; the other side can only say yes or no`}</div><div><b>ROUNDS</b>${P.rounds} rounds max</div>
-    <div><b>PRICE RANGE</b>${cash(rules.minPrice)} – ${cash(rules.maxPrice)}</div><div><b>NO DEAL</b>If no proposal is accepted by round ${P.rounds}</div>`
+    <div><b>PRICE RANGE</b>${cash(rules.minPrice)} – ${cash(rules.maxPrice)}</div><div><b>NO DEAL</b>If no proposal is accepted by round ${P.rounds}</div><button class="cta alt det" data-details>🔍 DETAILS</button>`
     :`<h3>THE REFEREE SAYS</h3><p class="announce">🚫 No deal possible: the seller’s lowest price is above the buyer’s highest. No negotiation tonight.</p>`;
   $('#rules').hidden=$('#start').hidden=$('#back').hidden=false;if(brief.duel)$('#back').hidden=true;
   $('#restart').hidden=!!P;if(!P){$('#start').hidden=true;$('#back').hidden=!!brief.duel}mood('host','idle');busy=false;
@@ -762,7 +786,7 @@ $('#start').onclick=async()=>{
       <p class="legend">⚪ fair price under each other protocol · 🏆 fair price under tonight’s protocol: <b>${cash(V.mid)}</b>${deal?` · 📍 the deal: <b>${cash(price)}</b>`:''}</p>
       <ul class="terms"><li>${deal?(gap?`${cash(Math.abs(gap))} off the fair price (${pct}% of the deal zone), in the ${gap>0?'seller’s':'buyer’s'} favour`:'Right on the fair price!'):'No deal, although the price ranges overlapped'}</li>
         <li>Seller gained ${deal?cash(price-V.floor):'$0'} · fair share ${cash(rules.spe.sellerSurplus)}</li><li>Buyer gained ${deal?cash(V.cap-price):'$0'} · fair share ${cash(rules.spe.buyerSurplus)}</li></ul>
-      ${grades(deal?CHARS[best.who].name:best?CHARS[best.who].name:'Rivals')}<p class="vchain" id="vchain"></p>
+      ${grades(deal?CHARS[best.who].name:best?CHARS[best.who].name:'Rivals')}<p class="vchain" id="vchain"></p><button class="cta alt det" data-details>🔍 DETAILS</button>
       <button class="cta go" id="sign">${deal?'✍️ SIGN THE CONTRACT':'SEAL THE RESULT'}</button></div>`;
   }
   if(o?.key){o.deal=deal;api('finish',{key:o.key}).then(watch,()=>{})}
@@ -770,10 +794,12 @@ $('#start').onclick=async()=>{
     if(o?.key)api('settle',{key:o.key,winner:best?.who,deal,price:deal?best.price:0,grades:G||{seller:'C',buyer:'C'}}).then(watch,()=>{o.errors=[...(o.errors||[]),'Settle request failed'];renderChain()});
     $('#seeC').hidden=$('#again').hidden=false;$('#seeC').click();
   };
+  rules.opened=true;
   if(verdict){$('#veil').innerHTML=verdict;$('#veil').hidden=false;renderVerdict();$('#sign').onclick=sign}else sign();
   busy=false;
 };
 addEventListener('keydown',e=>{
+  if(!$('#sheet').hidden){if(e.key==='Escape'||e.key==='Enter')$('#sheet').hidden=true;return}
   const v=$('#veil'),d=document.querySelector('.deck:not([hidden])');
   if(e.key==='Escape')(v.hidden?d?.querySelector('.cta.alt[data-to],#back:not([hidden])'):$('#closeC'))?.click();
   else if(e.key==='Enter'&&!e.target.closest('button'))(v.hidden?[...d.querySelectorAll('.cta:not(.alt)')].find(b=>!b.hidden):$('#closeC')||$('#sign'))?.click();

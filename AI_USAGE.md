@@ -36,5 +36,6 @@ AI tools used: **Claude (Claude Code / Claude projects)**.
 | Mechanism v5: protocol stored at open and enforced per bid/accept, on-chain accept, public spePrice() cross-tested with the solver, benchmark commit + verifyBenchmark after reveal; forge tests; testnet deploy | Claude drafted the contract and tests from spec and deployed to testnet | Mark: spec, testnet account |
 | Referee goal tiles (max seller revenue / fairest), referee announcement card, agents (GPT and offline scripted, one shared engine) follow the chosen protocol; server moves to v5 with on-chain accept, reveals and benchmark verification | Claude drafted code and tests from spec and ran it on testnet | Mark: spec |
 | Referee VERDICT screen before signing: deal-zone bar with every protocol's SPE price, chosen protocol's fair price, the realised deal, gap and surpluses, grades, on-chain benchmark verification link; SIGN THE CONTRACT then settles | Claude drafted code from spec | Mark: spec |
+| Referee details panel (rules card + verdict): goal and why the protocol won, inputs and SPE prices only after reveal, all 16 candidates, plain-language SPE explanation, on-chain links | Claude drafted code from spec | Mark: spec |
 
 Specs and prompts that directed the AI are kept in `docs/`.
