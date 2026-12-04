@@ -10,6 +10,14 @@ A cartoon auction arena where user-delegated AI agents negotiate and bid under g
 
 - [Foundry](https://getfoundry.sh) (forge): compiles and tests `contracts/Mechanism.sol` (`forge test`). No Solidity libraries are used.
 
+## Deployments
+
+| Contract | Network | Address |
+|---|---|---|
+| `Mechanism` (commit-reveal rules) | Hedera testnet (chain id 296) | [`0x9Df522865495F97D08F584C8B9b2aFDb2aa926a2`](https://hashscan.io/testnet/contract/0x9Df522865495F97D08F584C8B9b2aFDb2aa926a2) |
+
+Redeploy: copy `.env.example` to `.env`, fill in your testnet account, then run `./scripts/deploy.sh`.
+
 ## AI usage
 
 See [AI_USAGE.md](AI_USAGE.md).

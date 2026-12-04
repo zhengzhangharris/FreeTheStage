@@ -13,5 +13,6 @@ AI tools used: **Claude (Claude Code / Claude projects)**.
 | Solver + judge wired into index.html (rules card, grades on contract) | Claude drafted code from spec | Mark: spec, review |
 | Commit-reveal Mechanism.sol + Foundry tests | Claude drafted code from spec | Mark: spec, review |
 | .env.example template for Hedera testnet | Claude drafted from spec | Mark: spec, fills in .env locally |
+| Hedera testnet deploy (scripts/deploy.sh, README Deployments) | Claude ran the deploy and wrote the script from spec | Mark: testnet account, spec, review |
 
 Specs and prompts that directed the AI are kept in `docs/`.
