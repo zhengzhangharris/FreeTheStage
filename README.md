@@ -66,6 +66,7 @@ Live agents on Hedera testnet:
 - `src/solver.js` turns both sides' private values into public rules (rounds, price range, minimum step) and a hidden benchmark range.
 - `src/judge.js` grades each agent A/B/C by how far the result landed from the benchmark; only letters come out, never numbers.
 - `src/agents.js` is the agents' brain and the guardrails. `src/onchain.js` runs one negotiation on the contract. `src/hcs.js` is the decision log. `src/kit.js` wraps Hedera Agent Kit. `src/hts.js` mints the deal contract NFT through Agent Kit.
+- `src/x402.js` is the referee's paid ruling endpoint and each agent's x402 client (see Referee fee below).
 - `src/space.js` keeps the space: logins, listings, sealed orders, the referee's matching and the per-user views. `src/clauses.js` resolves the clauses before price. `src/terms.js` builds the canonical terms JSON and its sha256.
 - `contracts/Mechanism.sol` is the on-chain mechanism: commit-reveal envelopes, HBAR escrow, payout and refunds, the deal record with grades, and the mock revenue report.
 - Game dollars map to small on-chain amounts: $10 = 1 unit = 0.01 HBAR, so a $300 deal moves 0.3 HBAR.
@@ -87,6 +88,20 @@ Live agents on Hedera testnet:
 
 **Audit trail:** each decision becomes one HCS message, submitted through Hedera Agent Kit by the deciding agent's own account (so the payer on HashScan is the agent), `{n, r, agent, uaid, act, with, price, why, guard, asked, by}` (`act` is offer/pass for a proposer, accept/reject for a responder, walk when the last round ends without a deal; a blocked accept adds `blocked`): negotiation key, round, agent, its HCS-14 ID, action, counterparty, price, the model's reason, guardrail result, what was asked before clamping, and which model decided.
 
+## Referee fee (x402)
+
+The referee is a paid service. When the referee has matched a game, every matched agent (the seller and each buyer) asks for its ruling (the protocol, the fixed clauses and the game's on-chain key; the fair price itself stays committed on-chain) at `POST /referee/ruling` and pays for it from its own Hedera account over [x402](https://x402.org):
+
+1. The endpoint answers `402 Payment Required` with PaymentRequirements: scheme `exact`, network `hedera:testnet`, asset `0.0.0` (HBAR), amount in tinybars (default 0.05 ℏ = 5,000,000 tinybars, `REFEREE_FEE_HBAR`), `payTo` the referee account `0.0.11707065`, and the facilitator's fee payer account.
+2. The agent's x402 client (`@x402/fetch` + `@x402/core` with `@x402/hedera`'s exact scheme) signs an HBAR transfer from the agent's account to the referee and retries with the `PAYMENT-SIGNATURE` header. Its spend limit allows HBAR up to twice the fee and nothing else.
+3. The server verifies and settles the payment through the facilitator, which submits the transfer and pays the network fee, then returns the ruling with a `PAYMENT-RESPONSE` header carrying the transaction id. Game ids are sequential, so the ruling goes only to a payment from that agent's own account.
+
+The facilitator is the hosted testnet one at `https://x402.org/facilitator` by default (`X402_FACILITATOR_URL`; Blocky402 `https://api.testnet.blocky402.com` also supports `hedera:testnet`). If it is down, the game does not wait: the server logs `fee unpaid (facilitator unavailable)`, the agent's tag says FEE UNPAID, and the rounds start anyway.
+
+Each fee is also an HCS decision-log message signed by the paying agent: `{n, agent, act: "fee", amount, to, tx}` (`unpaid` instead of a tx on an outage). On the page every agent at the referee step carries a PAID REFEREE 0.05 ℏ tag linked to its transfer on HashScan, and the details panel shows the referee's income for this game and for all games. The offline demo shows the fee as simulated, and so does a server without agent keys.
+
+Sample (Dec 4, 2026, game with Puffo selling to Vaulty): [Puffo's fee](https://hashscan.io/testnet/transaction/0.0.9185802-1796381348-165967001) · [Vaulty's fee](https://hashscan.io/testnet/transaction/0.0.9185802-1796381349-666660318), each 5,000,000 tinybars from the agent's account to `0.0.11707065`, submitted by the x402.org facilitator (`0.0.9185802`, which paid the network fee).
+
 ## Libraries and starter kits
 
 - [OpenAI API](https://developers.openai.com/api/docs) (Responses API with structured outputs, called with plain `fetch`, no SDK): the model behind each agent's offers (default `gpt-6-luna`).
@@ -94,6 +109,7 @@ Live agents on Hedera testnet:
 - [Hedera Agent Kit](https://github.com/hashgraph/hedera-agent-kit-js) v4 (`@hashgraph/hedera-agent-kit`, core token + consensus plugins, `AgentMode.AUTONOMOUS`): the execution layer for native Hedera actions. `src/kit.js` gives the referee and each agent a `HederaAgentAPI` signed by its own account; the decision log uses `submit_topic_message_tool` and the contract NFT uses the token tools. The GPT agents and the guardrail still decide what to bid; contract calls stay on ethers because Agent Kit has no generic contract-call tool.
 - [Hiero JavaScript SDK](https://github.com/hiero-ledger/hiero-sdk-js) (`@hiero-ledger/sdk`): the client Agent Kit signs with; it also creates the agents' testnet accounts and the DID clients.
 - [ethers](https://docs.ethers.org/v6/) v6 (npm): the local server signs each agent's contract calls from that agent's own testnet account.
+- [x402](https://github.com/coinbase/x402) v2 (`@x402/core`, `@x402/fetch`, `@x402/hedera`): the referee's paid ruling endpoint (resource server, HTTP facilitator client, payment headers) and each agent's payment client with the Hedera exact scheme for native HBAR. Settlement through the hosted x402.org testnet facilitator.
 - [Foundry](https://getfoundry.sh) (forge): compiles and tests `contracts/Mechanism.sol` (`forge test`). No Solidity libraries are used.
 
 ## Deployments

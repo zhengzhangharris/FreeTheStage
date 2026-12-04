@@ -16,7 +16,7 @@ const tinybars = hbar => String(Math.round(hbar * 1e8));
 const txUrl = id => `https://hashscan.io/testnet/transaction/${String(id).replace('@', '-').replace(/\.(\d+)$/, '-$1')}`;
 
 // merchant side. facilitator: an HTTP facilitator URL, or any object with getSupported/verify/settle (tests)
-function refereeService({ payTo, feeHbar = 0.05, facilitator, timeoutMs = 30000 }) {
+function refereeService({ payTo, feeHbar = 0.05, facilitator, timeoutMs = 15000 }) {
   const client = typeof facilitator === 'string' ? new HTTPFacilitatorClient({ url: facilitator, timeout: timeoutMs }) : facilitator;
   const rs = new x402ResourceServer(client).register(NETWORK, new ServerScheme());
   let reqs = null;
@@ -57,7 +57,7 @@ function agentPayer(accountId, key, maxHbar = 0.1) {
   const paidFetch = wrapFetchWithPayment(fetch, client);
   return async (url, body) => {
     try {
-      const res = await paidFetch(url, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body), signal: AbortSignal.timeout(60000) });
+      const res = await paidFetch(url, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body), signal: AbortSignal.timeout(30000) });
       const j = await res.json().catch(() => ({})), h = res.headers.get('PAYMENT-RESPONSE'), s = h ? decodePaymentResponseHeader(h) : null;
       if (res.ok && s?.success) return { paid: true, tx: s.transaction, url: txUrl(s.transaction), ruling: j };
       return { paid: false, error: res.status === 503 ? 'facilitator unavailable' : j.error || 'HTTP ' + res.status };
