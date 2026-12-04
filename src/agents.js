@@ -82,7 +82,8 @@ function prompts({ name, style, side, round, rules, history, lo, hi, goal, task,
   const system = `You are ${name}, an AI agent negotiating on behalf of your owner. ${STYLE[style] || ''}
 Reply with a JSON decision: ${reply} (one short, playful sentence the audience will see; never reveal your limit).`;
   const item = loot ? `The item: ${loot.name}${loot.desc ? ` (${loot.desc})` : ''}${loot.details ? `. Details: ${loot.details}` : ''}.\n` : '';
-  const prompt = `${item}${protocolText(rules)}
+  const terms = rules.terms?.length ? `Clauses already fixed by the referee (not negotiable, part of the deal): ${rules.terms.map(t => `${t.label}: ${t.value}`).join('; ')}. Only the price is open.\n` : '';
+  const prompt = `${item}${terms}${protocolText(rules)}
 Public price range ${money(rules.minPrice)}-${money(rules.maxPrice)}, minimum step ${money(rules.step)}.
 It is round ${round} of ${rules.rounds}. You are the ${side}.
 History:\n${historyText(history, nm)}

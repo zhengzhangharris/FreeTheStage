@@ -109,3 +109,12 @@ test('OpenAI provider sends a strict JSON schema and reads the output_text', asy
     global.fetch = real;
   }
 });
+
+test('the agents see the item and the fixed clauses in their prompt', async () => {
+  let seen = '';
+  const model = async ({ prompt, ctx }) => { seen = prompt; return ctx.respond ? { accept: false, reason: 'no' } : { pass: false, price: 300, reason: 'go' }; };
+  const rules = { ...proto('seller', 'alternating'), terms: [{ label: 'Shipping included', value: 'yes' }] };
+  await playRound({ brief: { ...brief, loot: { name: 'Signed guitar', desc: 'after the show' } }, rules, round: 1, me: 'me', rivals: ['a'] }, model);
+  assert.match(seen, /Signed guitar \(after the show\)/);
+  assert.match(seen, /Shipping included: yes/);
+});

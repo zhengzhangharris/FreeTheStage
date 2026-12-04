@@ -261,6 +261,10 @@ input[type=range]::-moz-range-thumb{width:24px;height:24px;border-radius:50%;bac
 .ldesc{font:500 13px/1.35 var(--body);margin:-4px 0 0;text-align:center}
 #lootfx img,.lootfly img{display:block;width:100%;aspect-ratio:1;object-fit:cover;border-radius:14%}
 .cform input,.cform textarea{box-sizing:border-box;width:100%;font:500 15px var(--body);padding:10px 12px;border-radius:12px;border:3px solid var(--line);background:var(--panel2);color:var(--ink);resize:vertical}
+.crow{margin-bottom:10px}.crow>div{display:flex;gap:6px}.crow input{flex:1;min-width:0}.crow .x{width:44px;font-size:18px;padding:0;border-radius:12px;background:var(--panel2);color:var(--ink);border:3px solid var(--line)}
+.pk{margin-top:5px}.pk button{flex:1;font:600 13px var(--body);padding:8px 2px;border-radius:10px;border:3px solid var(--line);background:var(--panel2);color:var(--ink)}
+.pk button[aria-pressed="true"]{border-color:var(--gold);background:#3d4b8c;color:var(--gold)}.crow input[readonly]{opacity:.8}
+.match .tile.gone{opacity:.35;text-decoration:line-through}.clauses{list-style:none;padding:0;margin:6px 0;text-align:left;font:500 14px/1.3 var(--body)}.clauses li{margin:4px 0}.clauses small{display:block;opacity:.75;font-size:12px}
 .cform label.cta{text-align:center;cursor:pointer}.hint{margin:0;font:500 13px var(--body);color:var(--dim)}
 .rcard .lootline{display:flex;align-items:center;gap:8px}.rcard .lootline svg,.rcard .lootline img{width:40px;height:40px;object-fit:cover;border-radius:8px;flex:none}
 .coin{font:400 38px var(--display);color:#4a2a00;background:var(--gold);border:4px solid #4a2a0e;border-radius:50%/60%;padding:6px 26px;transform:rotate(2deg);
@@ -363,6 +367,9 @@ input[type=range]::-moz-range-thumb{width:24px;height:24px;border-radius:50%;bac
       <label class="price"><span>★ DREAM PRICE</span><output id="goalOut"></output><input type="range" id="goal"></label>
       <label class="price walk"><span>✋ WALK-AWAY LINE</span><output id="floorOut"></output><input type="range" id="floor"></label>
     </div>
+    <div class="step cform" id="clauseStep"><h2>📜 CLAUSES</h2><div id="clauses"></div>
+      <button type="button" class="cta alt" id="addC" style="font-size:16px">+ ADD A CLAUSE</button>
+      <p class="hint">Clauses are fixed before any price talk. Same pick, or one side doesn’t care: that pick stands. Nobody cares: the referee’s default. YES against NO: no deal.</p></div>
     <div class="step" id="goalStep"><h2>⚖️ THE REFEREE’S GOAL</h2><div class="row" id="objRow"></div></div>
     <div class="nav"><button class="cta alt" data-to="st3">BACK</button><button class="cta go" id="send" style="font-size:19px">TOSS TO THE REF!</button></div>
   </section>
@@ -388,7 +395,7 @@ input[type=range]::-moz-range-thumb{width:24px;height:24px;border-radius:50%;bac
 <div class="veil" id="veil" hidden></div>
 <div class="sheet" id="sheet" hidden></div>
 
-<script src="src/solver.js"></script><script src="src/judge.js"></script><script src="src/agents.js"></script><script src="src/agent-ids.js"></script>
+<script src="src/solver.js"></script><script src="src/judge.js"></script><script src="src/agents.js"></script><script src="src/clauses.js"></script><script src="src/agent-ids.js"></script>
 <script>
 let speed=1;
 const $=s=>document.querySelector(s), sleep=ms=>new Promise(r=>setTimeout(r,ms/speed));
@@ -485,7 +492,7 @@ const ROLE={sell:{name:'SELL IT',svg:ic('<circle cx="24" cy="28" r="14" fill="#f
   buy:{name:'BUY IT',svg:ic('<path d="M4 8h7l5 22h20l5-14H14" stroke="#7ec8ff" stroke-width="5" fill="none" stroke-linecap="round" stroke-linejoin="round"/><circle cx="19" cy="38" r="4" fill="#ffc83d"/><circle cx="34" cy="38" r="4" fill="#ffc83d"/>')}};
 const OBJ={fair:{name:'FAIREST DEAL',em:'⚖️',sub:'Split the gains evenly'},seller:{name:'MAX SELLER REVENUE',em:'💰',sub:'Best price for the seller'}};
 const SCENE={tent:{name:'BIG TOP'},sky:{name:'CLOUD GARDEN'},neon:{name:'NEON GRID'}};
-const S={custom:{name:'',desc:'',details:'',img:null,sha:null},role:'sell',item:'cam',me:'nuo',obj:'fair',scene:'tent',goal:0,floor:0,mode:'arena',party:null};
+const S={clauses:Clauses.DEFAULTS.map(c=>({...c})),picks:['any','any'],custom:{name:'',desc:'',details:'',img:null,sha:null},role:'sell',item:'cam',me:'nuo',obj:'fair',scene:'tent',goal:0,floor:0,mode:'arena',party:null};
 const MODE={arena:{name:'ARENA',sub:'You vs matched agents',em:'🏟️'},duel:{name:'DUEL',sub:'Two people, two agents',em:'🤝'}};
 let partyA=null; // DUEL: Party A's sealed brief while Party B fills theirs
 function tiles(row,key,map,html,big){
@@ -509,10 +516,10 @@ function partyUI(){
 }
 const champTiles=()=>tiles('#champRow','me',Object.fromEntries(AGENTS.map(a=>[a,CHARS[a]])),(k,v)=>svg(k)+v.name+`<small>${v.type}</small>`);
 function handOver(){
-  partyA={me:S.me,goal:S.goal,floor:S.floor,obj:S.obj};S.party='B';S.role='buy';S.me=AGENTS.find(a=>a!==partyA.me);
-  champTiles();objTiles();prices(true);seat();lobby();partyUI();stage.classList.add('in-lobby');show('hand');
+  partyA={me:S.me,goal:S.goal,floor:S.floor,obj:S.obj,picks:S.picks};S.picks=S.clauses.map(()=>'any');S.party='B';S.role='buy';S.me=AGENTS.find(a=>a!==partyA.me);
+  champTiles();objTiles();prices(true);seat();lobby();partyUI();clauseUI();stage.classList.add('in-lobby');show('hand');
 }
-function resetDuel(){if(S.mode!=='duel')return;partyA=null;S.party=null;S.role='sell';champTiles();objTiles();prices(true);partyUI()}
+function resetDuel(){if(S.mode!=='duel')return;partyA=null;S.party=null;S.role='sell';S.picks=S.clauses.map(()=>'any');champTiles();objTiles();prices(true);partyUI();clauseUI()}
 // the loot on offer: a preset quick pick, or the user's own item (name, description, details, photo)
 const h=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'})[c]);
 function lootOf(){const c=S.custom;return S.item!=='custom'?{key:S.item,name:LOOT[S.item].name,desc:'',details:'',img:null,sha:null}
@@ -535,6 +542,23 @@ $('#cImg').onchange=async e=>{
     out.textContent=`📷 Photo ready · ${kb} KB${srv.ok?' · stored on the local server':''}`;showLoot()}
   catch(err){out.textContent='Could not use that image: '+(err.message||err)}
 };
+const PK={yes:'YES',no:'NO',any:'DON’T CARE'},BY={both:'both sides agreed',seller:'set by the seller',buyer:'set by the buyer',referee:'nobody cared: the referee’s default'};
+function clauseUI(){
+  const B=S.party==='B';
+  $('#clauses').innerHTML=S.clauses.map((c,i)=>`<div class="crow" data-i="${i}"><div><input maxlength="40" value="${h(c.label)}" aria-label="Clause ${i+1}"${B?' readonly':''}>${B?'':'<button type="button" class="x" aria-label="Remove clause">✕</button>'}</div>
+    <div class="pk">${Clauses.PICKS.map(k=>`<button type="button" data-p="${k}" aria-pressed="${S.picks[i]===k}">${PK[k]}</button>`).join('')}</div></div>`).join('');
+  $('#addC').hidden=B||S.clauses.length>=Clauses.MAX;
+}
+$('#clauses').oninput=e=>{const i=+e.target.closest('.crow').dataset.i;S.clauses[i].label=e.target.value};
+$('#clauses').onclick=e=>{const b=e.target.closest('button'),row=b?.closest('.crow');if(!b||busy)return;const i=+row.dataset.i;
+  if(b.dataset.p)S.picks[i]=b.dataset.p;else{S.clauses.splice(i,1);S.picks.splice(i,1)}clauseUI()};
+$('#addC').onclick=()=>{if(S.clauses.length<Clauses.MAX){S.clauses.push({label:'New clause',def:'no'});S.picks.push('any');clauseUI();$('#clauses .crow:last-child input').select()}};
+// the resolved clauses on the contract and verdict, with what each side picked (in ARENA: the winning agent's own picks)
+function clauseList(other){
+  const T=rules?.terms||[],sell=brief.role==='sell',op=rules.otherPicks?.[other];if(!T.length)return'';
+  return `<ul class="clauses">${T.map((t,i)=>{const o=op?op[i]:sell?t.buyer:t.seller,[a,b]=sell?[t.seller,o]:[o,t.buyer];
+    return `<li><b>📜 ${h(t.label)}: ${t.value==='yes'?'YES':'NO'}</b><small>seller: ${PK[a]} · buyer: ${PK[b]} · ${BY[t.by]}</small></li>`}).join('')}</ul>`;
+}
 function lobby(){const c=CHARS[S.me],e=$('#lobChamp');e.innerHTML=svg(S.me,'happy');$('#lobName').textContent=c.name.toUpperCase();$('#lobType').textContent=c.type.toUpperCase();$('#lobDesc').textContent=c.desc;$('#lobId').innerHTML=idTag(S.me);
   e.classList.remove('hop');void e.offsetWidth;e.classList.add('hop')}
 function onPick(key){
@@ -575,6 +599,8 @@ function details(){
   const row=c=>`<tr class="${c.chosen?'win':''}"><td>${c.firstMover==='seller'?'Seller':'Buyer'}</td><td>${c.mode==='alternating'?'Alternating':'One-sided'}</td><td>${c.rounds}</td>${open?`<td>${cash(c.price)}</td><td>${cash(c.sellerSurplus)}</td><td>${cash(c.buyerSurplus)}</td>`:''}<td>${c.chosen?'✓':''}</td></tr>`;
   $('#sheet').innerHTML=`<div><h3>🔍 HOW THE REFEREE DECIDED</h3>
     <h4>GOAL</h4><p>${OBJ[r.objective].em} ${OBJ[r.objective].name}. ${why}</p>
+    <h4>CLAUSES (BEFORE PRICE)</h4><p>Each side picks YES, NO or DON’T CARE for every clause, and the referee settles all clauses before any price talk: the same pick, or one pick against DON’T CARE, fixes the clause to that pick; DON’T CARE on both sides takes the clause’s default (NO); YES against NO means no deal unless a party changes its pick.${r.duel?'':' In ARENA, matched agents that clash with your picks leave; where you don’t care, the majority of the remaining agents decides (a tie takes the default) and the agents against it leave.'} The agents negotiate only the price, with the clauses fixed.</p>
+    ${r.terms?.length?`<div class="tw"><table><tr><th>Clause</th><th>Fixed to</th><th>How</th></tr>${r.terms.map(t=>`<tr><td>${h(t.label)}</td><td>${t.value.toUpperCase()}</td><td>${BY[t.by]}</td></tr>`).join('')}</table></div>`:''}
     <h4>TONIGHT’S PROTOCOL</h4><p>${Solver.describe(P)}. In each round the proposing side names a price and the other side can only accept or reject.</p>
     <h4>INPUTS</h4><p>${open?`Seller’s walk-away ${cash(B.floor)}, buyer’s max ${cash(B.cap)} (deal zone ${cash(B.cap-B.floor)}), patience δ = ${Solver.DELTA_BPS/10000} per round. Fair price under tonight’s protocol: <b>${cash(B.mid)}</b>.`:'Both sides’ numbers are sealed until the negotiation ends. Prices appear here after the envelopes are opened.'}</p>
     <h4>EVERY PROTOCOL THE REFEREE TRIED</h4>
@@ -615,7 +641,7 @@ if(location.protocol.startsWith('http'))api('health').then(h=>{srv=h;const m=$('
   tiles('#sceneRow','scene',SCENE,(k,v)=>`<span class="sw sw-${k}"></span>${v.name}`);
   tiles('#roleRow','role',ROLE,(k,v)=>v.svg+v.name,1);
   tiles('#lootRow','item',LOOT,(k,v)=>v.svg+v.name);
-  objTiles();seat();lobby();prices(true);showLoot();
+  objTiles();seat();lobby();prices(true);showLoot();clauseUI();
   stage.onpointermove=e=>{if(busy)return;const r=stage.getBoundingClientRect();world.style.setProperty('--ry',((e.clientX-r.left)/r.width-.5)*-14+'deg')};
 })();
 
@@ -635,10 +661,16 @@ window.ArenaAI={
   },
   // the referee: solver picks the protocol that best meets the goal; the benchmark stays hidden until the verdict
   async generateRules(b,matched){
-    const sell=b.role==='sell',d=b.duel?.b,lims=d?{[d.me]:d.cap}:Object.fromEntries(matched.map(m=>[m.id,Math.round(sell?rnd(b.floor*.92,b.goal*1.12):rnd(b.goal*.9,b.floor*1.06))]));
+    const sell=b.role==='sell',d=b.duel?.b,cl=b.clauses.map(c=>({...c,label:c.label.trim()||'Untitled clause'}));
+    // clauses before price. DUEL: Party B's real picks. ARENA: each matched agent's owner picked at random; clashing agents leave
+    const otherPicks=d?{[d.me]:d.picks}:Object.fromEntries(matched.map(m=>[m.id,Clauses.randomPicks(cl.length)]));
+    const M=d?{picks:d.picks,left:{}}:Clauses.match(cl,b.picks,otherPicks);matched=matched.filter(m=>!M.left[m.id]);
+    const C=Clauses.resolve(cl,sell?b.picks:M.picks,sell?M.picks:b.picks),base={duel:!!d,objective:b.obj,clauses:cl,terms:C.terms,left:M.left,otherPicks};
+    if(C.conflicts.length||!matched.length)return {...base,protocol:null,clash:C.conflicts[0]||{label:Object.values(M.left)[0]}};
+    const lims=d?{[d.me]:d.cap}:Object.fromEntries(matched.map(m=>[m.id,Math.round(sell?rnd(b.floor*.92,b.goal*1.12):rnd(b.goal*.9,b.floor*1.06))]));
     const top=(sell?Math.max:Math.min)(...Object.values(lims)),me=sell?{value:b.goal,floor:b.floor}:{value:b.goal,cap:b.floor};
     const sol=Solver.solve({...(sell?{seller:me,buyer:d?{value:d.goal,cap:d.cap}:{value:top,cap:top}}:{seller:{value:top,floor:top},buyer:me}),objective:b.obj});
-    return {duel:!!d,objective:b.obj,protocol:sol.protocol,candidates:sol.candidates,spe:sol.spe,benchmark:sol.benchmark,
+    return {...base,protocol:sol.protocol,candidates:sol.candidates,spe:sol.spe,benchmark:sol.benchmark,
       firstMover:sol.rules.firstMover,mode:sol.rules.mode,rounds:sol.rules.rounds,step:Math.max(10,r10(sol.rules.step)),minPrice:sol.rules.minPrice,maxPrice:sol.rules.maxPrice,lims};
   },
 };
@@ -690,7 +722,9 @@ async function stepUp(r,txt){
   AGENTS.forEach(a=>el(a).classList.remove('act'));e.classList.add('act');anim(r.id,'hop');await sleep(600);
 }
 $('#spd').onclick=()=>{speed=speed===1?2.2:1;$('#spd').textContent=speed===1?'SPEED ×1':'SPEED ×2'};
-$('#back').onclick=()=>{if(!busy){clearStage();show('st3')}};
+$('#back').onclick=()=>{if(busy)return;clearStage();if(!brief?.duel)return show('st3');
+  const b=brief.duel.b;partyA={me:brief.me,goal:brief.goal,floor:brief.floor,obj:brief.obj,picks:brief.picks};
+  Object.assign(S,{party:'B',role:'buy',me:b.me,goal:b.goal,floor:b.cap,picks:b.picks});champTiles();prices();seat();lobby();partyUI();clauseUI();show('st4')};
 $('#restart').onclick=()=>$('#again').click();
 $('#toB').onclick=()=>{show('st1');lobby()};
 $('#again').onclick=()=>{resetDuel();clearStage();stage.classList.add('in-lobby');lobby();show('st1')};
@@ -700,7 +734,7 @@ $('#seeC').onclick=()=>{$('#veil').innerHTML=contract;$('#veil').hidden=false;re
 $('#send').onclick=async()=>{
   if(busy)return;if(S.mode==='duel'&&S.party!=='B')return handOver();
   busy=true;
-  if(S.party==='B'){const b={me:S.me,goal:S.goal,cap:S.floor,obj:S.obj};Object.assign(S,partyA,{role:'sell',party:null});brief={...S,custom:undefined,loot:lootOf(),duel:{b}};prices();partyUI()}
+  if(S.party==='B'){const b={me:S.me,goal:S.goal,cap:S.floor,obj:S.obj,picks:S.picks};Object.assign(S,partyA,{role:'sell',party:null});brief={...S,custom:undefined,loot:lootOf(),duel:{b}};prices();partyUI();clauseUI()}
   else brief={...S,custom:undefined,loot:lootOf()};rules=null;clearStage();toStage();
   $('#mStat').textContent='CALLING THE EXCHANGE…';$('#mList').innerHTML='';$('#rules').hidden=$('#start').hidden=$('#back').hidden=true;show('rulesP');
   mood(brief.me,'happy');anim(brief.me,'hop');say(brief.me,'Here’s my order, ref!');
@@ -715,14 +749,17 @@ $('#send').onclick=async()=>{
     $('#mList').insertAdjacentHTML('beforeend',`<div class="tile">${svg(r.id)}${CHARS[r.id].name}<small>${r.owner}</small>${idTag(r.id)}</div>`);await sleep(650);
   }
   rules=await ArenaAI.generateRules(brief,found);
+  for(const r of rivals.filter(r=>rules.left[r.id])){el(r.id).classList.add('off');$(`#mList .tile:nth-child(${rivals.indexOf(r)+1})`).classList.add('gone');plate('THE REFEREE',CHARS[r.id].name+' LEAVES',`Clause clash: ${rules.left[r.id]}`);await sleep(650)}
+  if(Object.keys(rules.left).length){rivals=rivals.filter(r=>!rules.left[r.id]);$('#mStat').textContent=`${rivals.length} ${side()}${rivals.length===1?'':'S'} STAY`}
   const P=rules.protocol,first=P?.firstMover==='seller'?'Seller':'Buyer',goal=OBJ[rules.objective].name;
-  mood('host','talk');anim('host','hop');say('host',P?`${Solver.describe(P)} · Goal: ${goal}!`:'No deal possible: the price ranges don’t overlap!');await fling('','envfx card','ref','out',700);
-  $('#rules').innerHTML=P?`<h3>THE REFEREE’S RULES</h3><p class="announce">📣 ${Solver.describe(P)} · Goal: ${goal}</p><div><b>THE LOOT</b><span class="lootline">${art(brief.loot)}<span>${h(brief.loot.name)}${brief.loot.desc?' · '+h(brief.loot.desc):''}</span></span></div><div><b>GOAL</b>${OBJ[rules.objective].em} ${goal}</div><div><b>FIRST MOVE</b>${first} opens</div>
+  mood('host','talk');anim('host','hop');const K=rules.clash,clashTxt=K&&(K.seller?`clause “${h(K.label)}” conflicts (seller: ${PK[K.seller]}, buyer: ${PK[K.buyer]})`:`every matched ${side().toLowerCase()} clashes on clause “${h(K.label)}”`);
+  say('host',P?`${Solver.describe(P)} · Goal: ${goal}!`:K?`No deal possible: ${clashTxt}!`:'No deal possible: the price ranges don’t overlap!');await fling('','envfx card','ref','out',700);
+  $('#rules').innerHTML=P?`<h3>THE REFEREE’S RULES</h3><p class="announce">📣 ${Solver.describe(P)} · Goal: ${goal}</p><div><b>THE LOOT</b><span class="lootline">${art(brief.loot)}<span>${h(brief.loot.name)}${brief.loot.desc?' · '+h(brief.loot.desc):''}</span></span></div>${rules.terms.length?`<div><b>CLAUSES</b><span>${rules.terms.map(t=>`${h(t.label)}: ${t.value==='yes'?'YES':'NO'}`).join(' · ')}</span></div>`:''}<div><b>GOAL</b>${OBJ[rules.objective].em} ${goal}</div><div><b>FIRST MOVE</b>${first} opens</div>
     <div><b>AFTER A “NO”</b>${P.mode==='alternating'?'The other side proposes next':`${first} proposes again; the other side can only say yes or no`}</div><div><b>ROUNDS</b>${P.rounds} rounds max</div>
     <div><b>PRICE RANGE</b>${cash(rules.minPrice)} – ${cash(rules.maxPrice)}</div><div><b>NO DEAL</b>If no proposal is accepted by round ${P.rounds}</div><button class="cta alt det" data-details>🔍 DETAILS</button>`
-    :`<h3>THE REFEREE SAYS</h3><p class="announce">🚫 No deal possible: the seller’s lowest price is above the buyer’s highest. No negotiation tonight.</p>`;
+    :`<h3>THE REFEREE SAYS</h3><p class="announce">🚫 No deal possible: ${K?clashTxt+'. Nobody negotiates a price until a party changes its pick':'the seller’s lowest price is above the buyer’s highest. No negotiation tonight'}.</p>`;
   $('#rules').hidden=$('#start').hidden=$('#back').hidden=false;if(brief.duel)$('#back').hidden=true;
-  $('#restart').hidden=!!P;if(!P){$('#start').hidden=true;$('#back').hidden=!!brief.duel}mood('host','idle');busy=false;
+  $('#restart').hidden=!!P;if(!P){$('#start').hidden=true;$('#back').hidden=!!brief.duel&&!K}$('#back').textContent=brief.duel?'PARTY B: CHANGE MY PICKS':'CHANGE MY ORDER';mood('host','idle');busy=false;
   onchain=null;box=null;
   if(srv.chain&&P){
     const o=onchain={};$('#rules').insertAdjacentHTML('beforeend','<div><b>ON-CHAIN</b><span id="seal"></span></div>');renderChain();
@@ -796,7 +833,7 @@ $('#start').onclick=async()=>{
     contract=`<div class="paper"><span class="rib">OFFICIAL &amp; VERY SERIOUS</span><h3>DEAL CONTRACT</h3>
       <div class="duo"><figure>${svg(a,'happy')}<figcaption><small>SELLER · ${tag(a)}</small>${CHARS[a].name}</figcaption></figure><b>&amp;</b><figure>${svg(b,'happy')}<figcaption><small>BUYER · ${tag(b)}</small>${CHARS[b].name}</figcaption></figure></div>
       <div class="loot">${loot.svg}${loot.key==='custom'?'':'One '}${h(loot.name)}</div>${loot.desc||loot.details?`<p class="ldesc">${h(loot.desc)}${loot.desc&&loot.details?'<br>':''}${h(loot.details)}</p>`:''}<div class="coinrow"><div class="coin">${cash(best.price)}</div><div class="seal">SEALED!</div></div>
-      <ul class="terms"><li>Shaken on in round ${n} of ${rules.rounds}</li>${D?opened:`<li>${dg>=0?`${cash(dg)} better than your dream price!`:`${cash(-dg)} shy of your dream price`}</li><li>${cash(df)} clear of your walk-away line</li>`}<li>No take-backs. Pinky promise.</li></ul>${grades(W.name)}
+      ${clauseList(best.who)}<ul class="terms"><li>Shaken on in round ${n} of ${rules.rounds}</li>${D?opened:`<li>${dg>=0?`${cash(dg)} better than your dream price!`:`${cash(-dg)} shy of your dream price`}</li><li>${cash(df)} clear of your walk-away line</li>`}<li>No take-backs. Pinky promise.</li></ul>${grades(W.name)}
       <div class="sigs"><span><small>SELLER</small>${CHARS[a].name}</span><span><small>BUYER</small>${CHARS[b].name}</span></div>
       ${onchain?'<div class="onchain" id="onchain"></div>':''}
       <div class="moment" id="moment"><small>MOMENT BOX OFFICE · MOCK ORACLE</small><p>Ticket money follows this deal: the seller gets ${cash(best.price)} first, the buyer gets the rest.</p>
@@ -824,7 +861,7 @@ $('#start').onclick=async()=>{
       <p class="legend">⚪ fair price under each other protocol · 🏆 fair price under tonight’s protocol: <b>${cash(V.mid)}</b>${deal?` · 📍 the deal: <b>${cash(price)}</b>`:''}</p>
       <ul class="terms"><li>${deal?(gap?`${cash(Math.abs(gap))} off the fair price (${pct}% of the deal zone), in the ${gap>0?'seller’s':'buyer’s'} favour`:'Right on the fair price!'):'No deal, although the price ranges overlapped'}</li>
         <li>Seller gained ${deal?cash(price-V.floor):'$0'} · fair share ${cash(rules.spe.sellerSurplus)}</li><li>Buyer gained ${deal?cash(V.cap-price):'$0'} · fair share ${cash(rules.spe.buyerSurplus)}</li></ul>
-      ${grades(deal?CHARS[best.who].name:best?CHARS[best.who].name:'Rivals')}<p class="vchain" id="vchain"></p><button class="cta alt det" data-details>🔍 DETAILS</button>
+      ${deal?clauseList(best.who):''}${grades(deal?CHARS[best.who].name:best?CHARS[best.who].name:'Rivals')}<p class="vchain" id="vchain"></p><button class="cta alt det" data-details>🔍 DETAILS</button>
       <button class="cta go" id="sign">${deal?'✍️ SIGN THE CONTRACT':'SEAL THE RESULT'}</button></div>`;
   }
   if(o?.key){o.deal=deal;api('finish',{key:o.key}).then(watch,()=>{})}
