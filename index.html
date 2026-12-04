@@ -197,6 +197,7 @@ button:focus-visible,input:focus-visible{outline:3px solid var(--gold);outline-o
   box-shadow:0 4px 0 #1a2247;transition:transform .1s;min-width:0;line-height:1.1}
 .tile svg{width:100%;max-width:54px;height:auto;display:block}
 .tile small{font:500 11px var(--body);color:var(--dim);letter-spacing:0}
+.fee{display:inline-block;font:400 10px var(--display);letter-spacing:.04em;background:#2f7d55;color:var(--cream);border-radius:99px;padding:2px 7px;margin:2px 2px 0 0}.fee:empty{display:none}.fee a,.rcard .fee a,.tile .fee a{color:inherit}.fee.wait{background:#7a6a4a}.fee.unpaid{background:#a8431e}
 .tile:active{transform:translateY(3px);box-shadow:0 1px 0 #1a2247}
 .tile:disabled{opacity:.35;cursor:not-allowed}
 .party{font:400 15px var(--display);letter-spacing:.06em;text-align:center;padding:6px;border-radius:12px;background:#7d5fe0;color:#fff}.party.b{background:#2f9e6c}
@@ -616,6 +617,9 @@ function details(){
     <h4>EVERY PROTOCOL THE REFEREE TRIED</h4>
     <div class="tw"><table><tr><th>Opens</th><th>After a “no”</th><th>Rounds</th>${open?'<th>Fair price</th><th>Seller gains</th><th>Buyer gains</th>':''}<th>Chosen</th></tr>${r.candidates.map(row).join('')}</table></div>
     <h4>WHAT IS A “FAIR PRICE” (SPE)?</h4><p>If both sides were perfectly rational and knew everything, this is where they would land. The referee works backwards from the last round: whoever proposes last can take everything, so one round earlier the proposer only has to offer the other side what waiting would be worth to them (a little less, because waiting costs: each round the gains shrink by δ). Repeating this back to round 1 gives the subgame-perfect equilibrium price. One-sided protocols give the proposer everything, because the other side can never counter.</p>
+    <h4>REFEREE INCOME (x402)</h4><p>${(()=>{const f=r.fees||[],paid=f.filter(x=>x.paid),x=srv.x402,inc=SV.game?.income;
+      return brief?.live&&x?.facilitator?`Each matched agent paid the referee ${x.fee} ℏ for this ruling from its own account (an x402 payment to ${link('https://hashscan.io/testnet/account/'+x.payTo,x.payTo)}, settled by the facilitator ${h(x.facilitator.replace(/^https?:\/\//,''))}). This game: <b>${+(paid.length*x.fee).toFixed(8)} ℏ</b> from ${paid.length} of ${f.length} agents${f.some(y=>!y.paid&&!y.pending)?' (unpaid fees are marked: the game never waits for the facilitator)':''}${inc?` · all games: <b>${inc.hbar} ℏ</b> from ${inc.fees} rulings`:''}.<br>${paid.map(y=>link(y.url,`${CHARS[y.agent].name}’s fee`)).join(' · ')}`
+        :`Each matched agent pays the referee ${x?.fee??REF_FEE} ℏ per ruling over x402. ${brief?.live?'No referee account or agent keys on this server, so the fees are simulated.':`Offline demo: simulated, this game would bring the referee <b>${+(f.length*REF_FEE).toFixed(2)} ℏ</b>.`}`})()}</p>
     <h4>AGENT IDENTITIES (HCS-14)</h4><p>Each agent has a <code>did:hedera</code> issued from its own account (the DID document lives on an HCS topic) and a Universal Agent ID that wraps it. Every decision message on the HCS log carries the agent’s UAID.</p>
     ${[...new Set([S.me,...Object.keys(r.lims||{}),'referee'])].filter(id=>IDS[id]).map(id=>`<p><b>${CHARS[id==='referee'?'host':id].name}</b> · ${link('https://hashscan.io/testnet/account/'+IDS[id].account,IDS[id].account)} · ${link(didUrl(id),'DID document')}<br><code>${IDS[id].uaid}</code></p>`).join('')}
     <h4>ON-CHAIN</h4><p>${addr?`Choosing the protocol runs on the local server (it needs the private numbers). The fair-price formula is public in the contract (<code>spePrice</code>), the protocol is enforced on every bid, and the fair price was committed as a hash before bidding and checked after the envelopes were opened.<br>
@@ -636,6 +640,16 @@ function renderChain(){
     <ol>${(o.txs||[]).map(t=>`<li>${link(t.url,t.label)}</li>`).join('')}</ol>
     <p>${o.done?(o.deal?'Settled ✓ seller paid, extra escrow refunded':'Settled ✓ no deal, all escrow refunded')+' · '+link(o.contract,'contract')+(o.nft?' · '+link(o.nft.url,`Contract NFT · ${o.nft.token}/#${o.nft.serial}`):'')+(o.terms?.final?` · terms sha256 <code>${o.terms.final.slice(0,12)}…</code>`:''):'Working on it…'}${srv.hcs?' · '+link(srv.hcs,'agent decision log (HCS)'):''}</p>${o.errors?.length?`<p>${o.errors.join('<br>')}</p>`:''}`;
 }
+// x402: each agent pays the referee for this ruling from its own Hedera account (simulated in the offline demo)
+function fees(){
+  clearTimeout(fees.t);const g=SV.game,list=brief.live?g.fees||[]:[brief.me,...rivals.map(r=>r.id)].map(agent=>({agent,amount:REF_FEE,simulated:true}));rules.fees=list;
+  const tag=f=>f.pending?'PAYING THE REFEREE…':f.paid?link(f.url,`PAID REFEREE ${f.amount} ℏ ↗`):f.simulated?`PAID REFEREE ${f.amount} ℏ · SIMULATED`:'FEE UNPAID (FACILITATOR UNAVAILABLE)';
+  const cls=f=>'fee'+(f.pending?' wait':!f.paid&&!f.simulated?' unpaid':'');
+  for(const f of list){const t=$(`#mList [data-fee="${f.agent}"]`);if(t){t.className=cls(f);t.innerHTML=tag(f)}}
+  const row=$('#fees');if(row)row.innerHTML=list.length?list.map(f=>`<span class="${cls(f)}">${CHARS[f.agent].name} · ${tag(f)}</span>`).join(''):'Paid by each agent via x402';
+  if(brief.live&&list.some(f=>f.pending))fees.t=setTimeout(()=>api('game?id='+g.id).then(x=>{if(SV.game!==g)return;g.fees=x.fees;g.income=x.income;fees()},()=>{fees.t=setTimeout(fees,3000)}),1500);
+}
+const REF_FEE=0.05;
 // the local agent server (node server.js) is optional: without it the page plays offline with scripted rivals
 let srv={};
 const api=(path,body)=>fetch('/api/'+path,body&&{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(body)}).then(async r=>r.ok?r.json():Promise.reject((await r.json().catch(()=>({}))).error||r.status));
@@ -755,7 +769,7 @@ async function present(getFound,getRules){
     const e=el(r.id);e.style.setProperty('--bx',19.6-(found.length-1)*11.2+k*22.4+'%');e.classList.remove('off');mood(r.id,'idle');rivals.push(r);
     if(!k){burst('MATCH!','riv','#3fb57d',8);quake()}sparks('riv','#58d6a0');
     $('#mStat').textContent=`${k+1} ${side()}${k?'S':''} FOUND`;plate('THE EXCHANGE',`${k+1} MATCHED`,`${r.owner} joins`);
-    $('#mList').insertAdjacentHTML('beforeend',`<div class="tile">${svg(r.id)}${CHARS[r.id].name}<small>${r.owner}</small>${idTag(r.id)}</div>`);await sleep(650);
+    $('#mList').insertAdjacentHTML('beforeend',`<div class="tile">${svg(r.id)}${CHARS[r.id].name}<small>${r.owner}</small>${idTag(r.id)}<span class="fee" data-fee="${r.id}"></span></div>`);await sleep(650);
   }
   rules=await getRules(found);
   for(const r of rivals.filter(r=>rules.left[r.id])){el(r.id).classList.add('off');$(`#mList .tile:nth-child(${rivals.indexOf(r)+1})`).classList.add('gone');plate('THE REFEREE',CHARS[r.id].name+' LEAVES',`Clause clash: ${rules.left[r.id]}`);await sleep(650)}
@@ -765,11 +779,11 @@ async function present(getFound,getRules){
   say('host',P?`${Solver.describe(P)} · Goal: ${goal}!`:K?`No deal possible: ${clashTxt}!`:'No deal possible: the price ranges don’t overlap!');await fling('','envfx card','ref','out',700);
   $('#rules').innerHTML=P?`<h3>THE REFEREE’S RULES</h3><p class="announce">📣 ${Solver.describe(P)} · Goal: ${goal}</p><div><b>THE LOOT</b><span class="lootline">${art(brief.loot)}<span>${h(brief.loot.name)}${brief.loot.desc?' · '+h(brief.loot.desc):''}</span></span></div>${rules.terms.length?`<div><b>CLAUSES</b><span>${rules.terms.map(t=>`${h(t.label)}: ${t.value==='yes'?'YES':'NO'}`).join(' · ')}</span></div>`:''}<div><b>GOAL</b>${OBJ[rules.objective].em} ${goal}</div><div><b>FIRST MOVE</b>${first} opens</div>
     <div><b>AFTER A “NO”</b>${P.mode==='alternating'?'The other side proposes next':`${first} proposes again; the other side can only say yes or no`}</div><div><b>ROUNDS</b>${P.rounds} rounds max</div>
-    <div><b>PRICE RANGE</b>${cash(rules.minPrice)} – ${cash(rules.maxPrice)}</div><div><b>NO DEAL</b>If no proposal is accepted by round ${P.rounds}</div><button class="cta alt det" data-details>🔍 DETAILS</button>`
+    <div><b>PRICE RANGE</b>${cash(rules.minPrice)} – ${cash(rules.maxPrice)}</div><div><b>NO DEAL</b>If no proposal is accepted by round ${P.rounds}</div><div><b>REFEREE FEE</b><span id="fees"></span></div><button class="cta alt det" data-details>🔍 DETAILS</button>`
     :`<h3>THE REFEREE SAYS</h3><p class="announce">🚫 No deal possible: ${K?clashTxt+'. Nobody negotiates a price until a party changes its pick':'the seller’s lowest price is above the buyer’s highest. No negotiation tonight'}.</p>`;
   $('#rules').hidden=$('#start').hidden=false;$('#back').hidden=!!brief.live;
   $('#restart').hidden=!!P;if(!P)$('#start').hidden=true;mood('host','idle');busy=false;
-  onchain=null;box=null;
+  onchain=null;box=null;if(P)fees();
   if(brief.live&&SV.game.chainKey){
     onchain={key:SV.game.chainKey};$('#rules').insertAdjacentHTML('beforeend','<div><b>ON-CHAIN</b><span id="seal"></span></div>');renderChain();watch();
   }
