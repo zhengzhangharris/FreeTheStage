@@ -258,6 +258,11 @@ input[type=range]::-moz-range-thumb{width:24px;height:24px;border-radius:50%;bac
   font:400 16px var(--display);color:#c73a52;border:5px double #c73a52;background:#f8e3b4cc;animation:stamp .35s .5s ease-in backwards;line-height:1}
 .void .seal{color:#5c6470;border-color:#5c6470}.void h3{color:#5c6470}
 .paper.void{filter:saturate(.6)}
+.grades{display:flex;flex-wrap:wrap;justify-content:center;gap:4px 16px;font:400 16px var(--display);width:100%}
+.grades small{flex-basis:100%;font:600 11px var(--body);letter-spacing:.1em;color:#a8703a}
+.grades span{display:flex;align-items:center;gap:6px}
+.grades i{font-style:normal;width:34px;height:34px;border-radius:50%;display:grid;place-items:center;font-size:22px;color:#fff;border:3px solid #4a2a0e;-webkit-text-stroke:1px #4a2a0e;rotate:-8deg}
+.gA{background:var(--mint)}.gB{background:var(--gold)}.gC{background:var(--coral)}
 .paper .cta{align-self:stretch;margin-top:4px;font-size:19px;padding:10px}
 /* desktop: stage on the left, controls in a side panel */
 @media (hover:hover){.tile:not([aria-pressed="true"]):hover{background:#38457f;border-color:var(--line)}.cta:hover{filter:brightness(1.08)}.cta:not(:active):hover{transform:translateY(-2px)}}
@@ -330,6 +335,7 @@ input[type=range]::-moz-range-thumb{width:24px;height:24px;border-radius:50%;bac
 </div>
 <div class="veil" id="veil" hidden></div>
 
+<script src="src/solver.js"></script><script src="src/judge.js"></script>
 <script>
 let speed=1;
 const $=s=>document.querySelector(s), sleep=ms=>new Promise(r=>setTimeout(r,ms/speed));
@@ -482,14 +488,18 @@ window.ArenaAI={
     const pool=AGENTS.filter(a=>a!==b.me).sort(()=>Math.random()-.5),names=['@luna','@kai_07','@mr.fox','@zora','@pixel','@bidbot'].sort(()=>Math.random()-.5);
     return pool.slice(0,1+(Math.random()*4|0)).map((id,i)=>({id,owner:names[i]}));
   },
+  // public rules from the solver; benchmark stays hidden and only feeds the judge
   async generateRules(b,matched){
-    const game={profit:b.role==='sell'?'Going-up auction':'Price-drop duel',fast:'Speed haggle',safe:'Secret bids, then showdown'}[b.obj];
-    return {game,first:matched.length>1?pick(['Rivals bid first','Gavelton draws a name','Shyest bidder goes first']):'Rival makes the first offer',rounds:{profit:5,fast:3,safe:4}[b.obj],
-      rotate:matched.length>1&&Math.random()<.5,step:Math.max(10,r10(Math.abs(b.goal-b.floor)/8)),fail:'No deal if the walk-away line is never reached'};
+    const sell=b.role==='sell',lims=Object.fromEntries(matched.map(m=>[m.id,sell?rnd(b.floor*.92,b.goal*1.12):rnd(b.goal*.9,b.floor*1.06)]));
+    const top=(sell?Math.max:Math.min)(...Object.values(lims)),me=sell?{value:b.goal,floor:b.floor}:{value:b.goal,cap:b.floor};
+    const {rules:s,benchmark}=Solver.solve(sell?{seller:me,buyer:{value:top,cap:top}}:{seller:{value:top,floor:top},buyer:me});
+    const game={profit:sell?'Going-up auction':'Price-drop duel',fast:'Speed haggle',safe:'Secret bids, then showdown'}[b.obj];
+    return {game,first:matched.length>1?pick(['Rivals bid first','Gavelton draws a name','Shyest bidder goes first']):'Rival makes the first offer',rounds:s.rounds,
+      rotate:matched.length>1&&Math.random()<.5,step:Math.max(10,r10(s.step)),minPrice:s.minPrice,maxPrice:s.maxPrice,fail:'No deal if the walk-away line is never reached',lims,benchmark};
   },
   async playRound({brief:b,rules:r,round:n,me,rivals,best,memo}){
     const sell=b.role==='sell',t=n/r.rounds,last=n===r.rounds,ev=[],better=p=>!best||(sell?p>best.price:p<best.price);
-    memo.lim??=Object.fromEntries(rivals.map(id=>[id,sell?rnd(b.floor*.92,b.goal*1.12):rnd(b.goal*.9,b.floor*1.06)]));
+    memo.lim??=r.lims||Object.fromEntries(rivals.map(id=>[id,sell?rnd(b.floor*.92,b.goal*1.12):rnd(b.goal*.9,b.floor*1.06)]));
     const start=sell?b.floor*.55:b.floor*1.5, order=r.rotate?rivals.map((_,i)=>rivals[(i+n-1)%rivals.length]):rivals;
     for(const id of order){
       const st=CHARS[id].style,lim=memo.lim[id];
@@ -559,7 +569,7 @@ $('#send').onclick=async()=>{
   rules=await ArenaAI.generateRules(brief,found);
   mood('host','talk');anim('host','hop');say('host',`${rules.game}! ${rules.rounds} rounds!`);await fling('','envfx card','ref','out',700);
   $('#rules').innerHTML=`<h3>TONIGHT’S RULES</h3><div><b>GAME</b>${rules.game}</div><div><b>FIRST MOVE</b>${rules.first}</div><div><b>ROUNDS</b>${rules.rounds} rounds max</div>
-    <div><b>AFTER A “NO”</b>${rules.rotate?'Next rival leads the new round':'Same order, new offers'}</div><div><b>MIN STEP</b>${cash(rules.step)}</div><div><b>NO DEAL</b>${rules.fail}</div>`;
+    <div><b>AFTER A “NO”</b>${rules.rotate?'Next rival leads the new round':'Same order, new offers'}</div><div><b>MIN STEP</b>${cash(rules.step)}</div>${rules.minPrice!=null?`<div><b>PRICE RANGE</b>${cash(rules.minPrice)} – ${cash(rules.maxPrice)}</div>`:''}<div><b>NO DEAL</b>${rules.fail}</div>`;
   $('#rules').hidden=$('#start').hidden=$('#back').hidden=false;mood('host','idle');busy=false;
 };
 
@@ -598,6 +608,9 @@ $('#start').onclick=async()=>{
     ids.forEach(r=>mood(r,'idle'));
   }
   hush();glow();
+  const G=rules.benchmark!==undefined&&Judge.grade(rules.benchmark,{price:end.type==='accept'?best.price:null}),my=G&&G[sell?'seller':'buyer'],their=G&&G[sell?'buyer':'seller'];
+  const grades=who=>G?`<div class="grades"><small>AGENT GRADES</small><span><i class="g${my}">${my}</i>${I.name}</span><span><i class="g${their}">${their}</i>${who}</span></div>`:'';
+  if(G)log(`GRADES: ${I.name} ${my} · rival ${their}`,1);
   if(end.type==='accept'){
     const W=CHARS[best.who];await stepUp(R[best.who],'SHAKES ON '+cash(best.price));
     $('#host').classList.add('bang');mood('host','happy');say('host','Going… going…');await sleep(950);$('#host').classList.remove('bang');
@@ -613,7 +626,7 @@ $('#start').onclick=async()=>{
     contract=`<div class="paper"><span class="rib">OFFICIAL &amp; VERY SERIOUS</span><h3>DEAL CONTRACT</h3>
       <div class="duo"><figure>${svg(a,'happy')}<figcaption><small>SELLER · ${tag(a)}</small>${CHARS[a].name}</figcaption></figure><b>&amp;</b><figure>${svg(b,'happy')}<figcaption><small>BUYER · ${tag(b)}</small>${CHARS[b].name}</figcaption></figure></div>
       <div class="loot">${loot.svg}One ${loot.name}</div><div class="coinrow"><div class="coin">${cash(best.price)}</div><div class="seal">SEALED!</div></div>
-      <ul class="terms"><li>Shaken on in round ${n} of ${rules.rounds}</li><li>${dg>=0?`${cash(dg)} better than your dream price!`:`${cash(-dg)} shy of your dream price`}</li><li>${cash(df)} clear of your walk-away line</li><li>No take-backs. Pinky promise.</li></ul>
+      <ul class="terms"><li>Shaken on in round ${n} of ${rules.rounds}</li><li>${dg>=0?`${cash(dg)} better than your dream price!`:`${cash(-dg)} shy of your dream price`}</li><li>${cash(df)} clear of your walk-away line</li><li>No take-backs. Pinky promise.</li></ul>${grades(W.name)}
       <div class="sigs"><span><small>SELLER</small>${CHARS[a].name}</span><span><small>BUYER</small>${CHARS[b].name}</span></div>
       <button class="cta" id="closeC">HOORAY!</button></div>`;
   }else{
@@ -621,7 +634,7 @@ $('#start').onclick=async()=>{
     contract=`<div class="paper void"><span class="rib">RIPPED UP</span><h3>NO DEAL</h3>
       <div class="duo"><figure>${svg(me,'angry')}<figcaption><small>YOUR CHAMP</small>${I.name}</figcaption></figure><b>✗</b><figure>${svg(best?.who??'host','shock')}<figcaption><small>BEST OFFER</small>${best?CHARS[best.who].name:'Nobody'}</figcaption></figure></div>
       <div class="loot">${loot.svg}One ${loot.name}</div><div class="coinrow"><div class="coin">${best?cash(best.price):'$0'}</div><div class="seal">VOID</div></div>
-      <ul class="terms"><li>Best offer never reached your line of ${cash(brief.floor)}</li><li>${I.name} walked away after ${n} rounds</li><li>Your walk-away line stayed safe</li></ul>
+      <ul class="terms"><li>Best offer never reached your line of ${cash(brief.floor)}</li><li>${I.name} walked away after ${n} rounds</li><li>Your walk-away line stayed safe</li></ul>${grades(best?CHARS[best.who].name:'Rivals')}
       <button class="cta" id="closeC">OH WELL</button></div>`;
   }
   $('#seeC').hidden=$('#again').hidden=false;$('#seeC').click();busy=false;
