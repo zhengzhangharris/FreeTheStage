@@ -86,6 +86,7 @@ async function runGame(g) {
   const grades = grade(g.rules.benchmark, { price: acc ? acc.price : null });
   g.result = { deal: !!acc, price: acc?.price ?? null, winner, grades };
   space.finish(g);
+  hcs?.logGuards(run?.key ?? g.id, g.rounds);
   if (!run) return;
   chain.finish(run);
   chain.settle(run, { winner, deal: !!acc, price: acc?.price ?? 0, grades }, async (ok, units, json) => {

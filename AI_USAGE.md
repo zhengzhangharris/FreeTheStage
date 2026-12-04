@@ -61,5 +61,6 @@ AI tools used: **Claude (Claude Code / Claude projects)**.
 | README: x402 section (what is paid, by whom, which facilitator, outage behaviour, sample fee txs) and Libraries entry; .env.example fee and facilitator settings; shorter facilitator timeouts so an outage never holds a game long | Claude wrote | - |
 | Review fix: /api/revenue let any logged-in user with a run key make the referee send report txs again and again; now only a player of that game, once per deal | Claude found it in the code review and fixed it | - |
 | Review fix: a JSON body over 1 MB destroyed the socket and left the request promise pending; now it is drained and answered with an error | Claude found it in the code review and fixed it | - |
+| Review fix (privacy): each round's HCS message carried guard/asked, so a clamp told the other side mid-game that the price was the owner's private limit; now the round messages carry only the move and the referee publishes every clamp in one guardrails message after the game | Claude found it in the code review and fixed it | - |
 
 Specs and prompts that directed the AI are kept in `docs/`.
