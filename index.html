@@ -109,6 +109,7 @@ h1{font-size:34px;color:var(--gold);text-shadow:0 3px 0 var(--wood);text-align:c
 .lob b{position:relative;font:400 10cqw/1 var(--display);color:#fff;-webkit-text-stroke:1.2cqw var(--dark);paint-order:stroke fill;margin-top:3cqw}
 .lob em{position:relative;font:400 3.6cqw var(--display);font-style:normal;background:var(--gold);color:#4a2a00;border-radius:99px;padding:.3cqw 3cqw;letter-spacing:.06em}
 .lob p{position:relative;margin:0;font-size:4.1cqw;color:var(--cream);max-width:84%;line-height:1.2}
+.lob .uid{position:relative;font:500 2.9cqw var(--body);color:var(--cream);pointer-events:auto}.tile .uid{font:500 10px var(--body);color:var(--dim)}
 
 /* ---------- flat overlay: plates, bubbles, effects ---------- */
 .hud{position:absolute;inset:0;pointer-events:none;z-index:4;overflow:hidden}
@@ -242,7 +243,7 @@ input[type=range]::-moz-range-thumb{width:24px;height:24px;border-radius:50%;bac
 /* ---------- cartoon contract ---------- */
 .sheet{position:fixed;inset:0;z-index:30;background:rgba(10,13,34,.7);overflow:auto;padding:16px;display:grid;place-items:start center}
 .sheet>div{box-sizing:border-box;min-width:0;width:100%;max-width:560px;background:var(--cream);color:#3a2408;border-radius:20px;border:4px solid #4a2a0e;padding:16px;display:flex;flex-direction:column;gap:10px;font:500 14px/1.4 var(--body)}
-.sheet h3{font-size:26px;color:#a8431e;text-align:center}.sheet h4{font:400 16px var(--display);color:#4a2a0e;margin:6px 0 0}.sheet p{margin:0}.sheet a{color:#c73a52;font-weight:600}
+.sheet h3{font-size:26px;color:#a8431e;text-align:center}.sheet h4{font:400 16px var(--display);color:#4a2a0e;margin:6px 0 0}.sheet p{margin:0}.sheet a{color:#c73a52;font-weight:600}.sheet code{word-break:break-all;font-size:11px}
 .sheet .tw{overflow-x:auto}.sheet table{width:100%;border-collapse:collapse;font-size:12.5px}.sheet th,.sheet td{padding:4px 5px;border-bottom:1px solid #d9b77c;text-align:left}.sheet th{font-weight:700}.sheet tr.win{background:#ffe08a;font-weight:700}
 .det{align-self:center;font-size:14px;padding:7px 16px}
 .veil{position:fixed;inset:0;z-index:20;background:rgba(10,13,34,.82);overflow:auto;display:grid;place-items:center;
@@ -326,7 +327,7 @@ input[type=range]::-moz-range-thumb{width:24px;height:24px;border-radius:50%;bac
         <div class="meter" id="meter"><i id="mFill"></i><u id="mWalk" data-l="WALK"></u><u id="mDream" data-l="DREAM"></u></div><span id="mTxt"></span></div>
     </div>
     <div class="lobby"><div class="curt l"></div><div class="curt r"></div>
-      <div class="lob"><h3>BACKSTAGE</h3><div id="lobChamp"></div><b id="lobName"></b><em id="lobType"></em><p id="lobDesc"></p></div></div>
+      <div class="lob"><h3>BACKSTAGE</h3><div id="lobChamp"></div><b id="lobName"></b><em id="lobType"></em><p id="lobDesc"></p><span id="lobId"></span></div></div>
   </div>
 
   <section class="deck" id="st1">
@@ -377,7 +378,7 @@ input[type=range]::-moz-range-thumb{width:24px;height:24px;border-radius:50%;bac
 <div class="veil" id="veil" hidden></div>
 <div class="sheet" id="sheet" hidden></div>
 
-<script src="src/solver.js"></script><script src="src/judge.js"></script><script src="src/agents.js"></script>
+<script src="src/solver.js"></script><script src="src/judge.js"></script><script src="src/agents.js"></script><script src="src/agent-ids.js"></script>
 <script>
 let speed=1;
 const $=s=>document.querySelector(s), sleep=ms=>new Promise(r=>setTimeout(r,ms/speed));
@@ -502,7 +503,7 @@ function handOver(){
 }
 function resetDuel(){if(S.mode!=='duel')return;partyA=null;S.party=null;S.role='sell';champTiles();objTiles();prices(true);partyUI()}
 const showLoot=()=>$('#lootfx').innerHTML=LOOT[S.item].svg;
-function lobby(){const c=CHARS[S.me],e=$('#lobChamp');e.innerHTML=svg(S.me,'happy');$('#lobName').textContent=c.name.toUpperCase();$('#lobType').textContent=c.type.toUpperCase();$('#lobDesc').textContent=c.desc;
+function lobby(){const c=CHARS[S.me],e=$('#lobChamp');e.innerHTML=svg(S.me,'happy');$('#lobName').textContent=c.name.toUpperCase();$('#lobType').textContent=c.type.toUpperCase();$('#lobDesc').textContent=c.desc;$('#lobId').innerHTML=idTag(S.me);
   e.classList.remove('hop');void e.offsetWidth;e.classList.add('hop')}
 function onPick(key){
   if(key==='me'){seat();lobby()}
@@ -521,6 +522,9 @@ function pips(n,total){$('#pips').innerHTML=[...Array(total)].map((_,i)=>`<i cla
 
 let brief,rules,rivals=[],busy=false,contract='',onchain=null,box=null;
 const txUrl=h=>'https://hashscan.io/testnet/transaction/'+h,link=(u,t)=>`<a href="${u}" target="_blank" rel="noopener">${t}</a>`;
+// HCS-14 identities (src/agent-ids.js): a did:hedera whose DID document lives on an HCS topic, and the UAID wrapping it
+const IDS=globalThis.AgentIds||{},didUrl=id=>'https://hashscan.io/testnet/topic/'+IDS[id].topic;
+const idTag=id=>IDS[id]?`<a class="uid" href="${didUrl(id)}" target="_blank" rel="noopener" title="${IDS[id].uaid}">🪪 HCS-14 ID · ${IDS[id].account}</a>`:'';
 // MOCK Moment oracle: made-up ticket revenue, split by the deal (seller gets the price first, the rest goes to the buyer)
 function renderBox(){
   const el=$('#moment');if(!el||!box)return;
@@ -544,6 +548,8 @@ function details(){
     <h4>EVERY PROTOCOL THE REFEREE TRIED</h4>
     <div class="tw"><table><tr><th>Opens</th><th>After a “no”</th><th>Rounds</th>${open?'<th>Fair price</th><th>Seller gains</th><th>Buyer gains</th>':''}<th>Chosen</th></tr>${r.candidates.map(row).join('')}</table></div>
     <h4>WHAT IS A “FAIR PRICE” (SPE)?</h4><p>If both sides were perfectly rational and knew everything, this is where they would land. The referee works backwards from the last round: whoever proposes last can take everything, so one round earlier the proposer only has to offer the other side what waiting would be worth to them (a little less, because waiting costs: each round the gains shrink by δ). Repeating this back to round 1 gives the subgame-perfect equilibrium price. One-sided protocols give the proposer everything, because the other side can never counter.</p>
+    <h4>AGENT IDENTITIES (HCS-14)</h4><p>Each agent has a <code>did:hedera</code> issued from its own account (the DID document lives on an HCS topic) and a Universal Agent ID that wraps it. Every decision message on the HCS log carries the agent’s UAID.</p>
+    ${[...new Set([S.me,...Object.keys(r.lims||{}),'referee'])].filter(id=>IDS[id]).map(id=>`<p><b>${CHARS[id==='referee'?'host':id].name}</b> · ${link('https://hashscan.io/testnet/account/'+IDS[id].account,IDS[id].account)} · ${link(didUrl(id),'DID document')}<br><code>${IDS[id].uaid}</code></p>`).join('')}
     <h4>ON-CHAIN</h4><p>${addr?`Choosing the protocol runs on the local server (it needs the private numbers). The fair-price formula is public in the contract (<code>spePrice</code>), the protocol is enforced on every bid, and the fair price was committed as a hash before bidding and checked after the envelopes were opened.<br>
       ${[[tx('Protocol'),'Open: protocol + benchmark commitment'],[tx('Benchmark verified'),'Benchmark verified on-chain']].filter(x=>x[0]).map(([t,l])=>link(t.url,l)).join(' · ')}${tx('Protocol')?' · ':''}${link('https://hashscan.io/testnet/contract/'+addr,'Contract code on HashScan')}`:'Offline demo: no chain. With the local server, every step is on Hedera testnet.'}</p>
     <button class="cta" id="closeD">GOT IT</button></div>`;
@@ -674,7 +680,7 @@ $('#send').onclick=async()=>{
     const e=el(r.id);e.style.setProperty('--bx',19.6-(found.length-1)*11.2+k*22.4+'%');e.classList.remove('off');mood(r.id,'idle');rivals.push(r);
     if(!k){burst('MATCH!','riv','#3fb57d',8);quake()}sparks('riv','#58d6a0');
     $('#mStat').textContent=`${k+1} ${side()}${k?'S':''} FOUND`;plate('THE EXCHANGE',`${k+1} MATCHED`,`${r.owner} joins`);
-    $('#mList').insertAdjacentHTML('beforeend',`<div class="tile">${svg(r.id)}${CHARS[r.id].name}<small>${r.owner}</small></div>`);await sleep(650);
+    $('#mList').insertAdjacentHTML('beforeend',`<div class="tile">${svg(r.id)}${CHARS[r.id].name}<small>${r.owner}</small>${idTag(r.id)}</div>`);await sleep(650);
   }
   rules=await ArenaAI.generateRules(brief,found);
   const P=rules.protocol,first=P?.firstMover==='seller'?'Seller':'Buyer',goal=OBJ[rules.objective].name;
