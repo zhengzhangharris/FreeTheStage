@@ -19,6 +19,12 @@ test('a rival that tries to overspend is held to its limit', async () => {
   assert.strictEqual(ev[1].type, 'reject');
 });
 
+test('a rival outbid in the same round passes and records the price it tried', async () => {
+  const model = stub(c => ({ pass: false, price: c.toward === 'up' ? (c.style === 'soft' ? 200 : 250) : 450, reason: 'go' }));
+  const ev = await playRound({ brief, rules, round: 1, me: 'me', rivals: ['b', 'a'], best: null, agents: { a: { style: 'soft' }, b: { style: 'hard' } } }, model);
+  assert.deepStrictEqual([ev[1].type, ev[1].tried], ['pass', 200]);
+});
+
 test('the champ can never ask below its floor', async () => {
   const model = stub(c => (c.toward === 'up' ? { pass: false, price: 200, reason: 'bid' } : { pass: false, price: 50, reason: 'cheap!' }));
   const ev = await playRound({ brief, rules, round: 1, me: 'me', rivals: ['a'], best: null }, model);

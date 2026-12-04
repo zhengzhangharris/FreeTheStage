@@ -4,6 +4,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const { playRound, openaiModel, claudeModel, scriptedModel } = require('./src/agents.js');
 const { decisionLog } = require('./src/hcs.js');
+const { chain: makeChain } = require('./src/onchain.js');
 
 try { process.loadEnvFile(path.join(__dirname, '.env')); } catch {}
 const PORT = +process.env.PORT || 8000;
@@ -16,7 +17,7 @@ if (process.env.OPENAI_API_KEY) {
   model = claudeModel(new Anthropic());
   AI = 'claude-haiku-5-5';
 }
-const hcs = decisionLog();
+const hcs = decisionLog(), chain = makeChain();
 const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8' };
 const send = (res, code, body, type = 'application/json') => { res.writeHead(code, { 'content-type': type }); res.end(type === 'application/json' ? JSON.stringify(body) : body); };
 const readJson = req => new Promise((ok, no) => { let b = ''; req.on('data', c => (b += c)); req.on('end', () => { try { ok(JSON.parse(b)); } catch (e) { no(e); } }); });
@@ -24,11 +25,30 @@ const readJson = req => new Promise((ok, no) => { let b = ''; req.on('data', c =
 http.createServer(async (req, res) => {
   const url = new URL(req.url, 'http://x');
   try {
-    if (req.method === 'GET' && url.pathname === '/api/health') return send(res, 200, { ok: true, ai: AI, hcs: hcs?.url || null });
-    if (req.method === 'POST' && url.pathname === '/api/round') {
-      const ctx = await readJson(req), events = await playRound(ctx, model);
-      hcs?.logRound(ctx.negotiation ?? null, ctx.round, events);
-      return send(res, 200, events);
+    if (req.method === 'GET' && url.pathname === '/api/health')
+      return send(res, 200, { ok: true, ai: AI, hcs: hcs?.url || null, chain: chain ? chain.ADDRESS : null });
+    if (req.method === 'GET' && url.pathname === '/api/run') {
+      const run = chain?.runs.get(url.searchParams.get('key'));
+      return run ? send(res, 200, chain.status(run)) : send(res, 404, { error: 'no run' });
+    }
+    if (req.method === 'POST') {
+      const body = await readJson(req), run = chain?.runs.get(body.key);
+      if (url.pathname === '/api/open') {
+        if (!chain) return send(res, 200, { key: null });
+        const r = chain.open(body);
+        return send(res, 200, { key: r.key });
+      }
+      if (url.pathname === '/api/round') {
+        const events = await playRound(body, model);
+        hcs?.logRound(body.key ?? null, body.round, events);
+        if (run) chain.bids(run, body.round, events);
+        return send(res, 200, events);
+      }
+      if (url.pathname === '/api/settle' && run) {
+        chain.settle(run, body).then(() => hcs?.submit({ n: run.key, id: run.id?.toString() ?? null, act: body.deal ? 'settled' : 'no deal', price: body.deal ? body.price : null, grades: body.grades }));
+        return send(res, 200, { ok: true });
+      }
+      if (url.pathname === '/api/revenue' && run) { chain.revenue(run, body.amount); return send(res, 200, { ok: true }); }
     }
     // static: only the page and its scripts, never .env or anything else in the folder
     const file = url.pathname === '/' ? 'index.html' : url.pathname.slice(1);

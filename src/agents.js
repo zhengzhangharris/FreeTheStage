@@ -97,16 +97,20 @@ async function playRound({ brief, rules, round, me, rivals, best, history = [], 
   const sell = brief.role === 'sell', last = round === rules.rounds, ev = [];
   const better = p => !best || (sell ? p > best.price : p < best.price);
   const order = rules.rotate ? rivals.map((_, i) => rivals[(i + round - 1) % rivals.length]) : rivals;
-  for (const id of order) {
+  // rivals decide at the same time (sealed within a round), then offers are applied in order
+  const ds = await Promise.all(order.map(id => {
     const a = agents[id] || {}, lim = Math.round(rules.lims[id]);
     const [lo, hi] = sell ? [rules.minPrice, lim] : [lim, rules.maxPrice];
-    const d = await decide(model, { name: a.name || id, style: a.style, side: sell ? 'buyer' : 'seller', round, rules, history: [...history, ...ev.map(e => ({ round, ...e }))], best, lo, hi,
+    return decide(model, { name: a.name || id, style: a.style, side: sell ? 'buyer' : 'seller', round, rules, history, best, lo, hi,
       role: sell ? 'You want to buy as cheaply as possible but must beat the best offer by at least the minimum step to lead.' : 'You want to sell as high as possible but must undercut the best offer by at least the minimum step to lead.' },
       { round, rounds: rules.rounds, lo, hi, toward: sell ? 'up' : 'down', style: a.style });
-    if (d.pass || !better(d.price)) { ev.push({ who: id, type: 'pass', say: d.pass ? d.reason : 'Too rich for me.', reason: d.reason, guard: d.guard, source: d.source }); continue; }
+  }));
+  order.forEach((id, i) => {
+    const d = ds[i];
+    if (d.pass || !better(d.price)) return ev.push({ who: id, type: 'pass', say: d.pass ? d.reason : 'Outbid. I’ll sit this one out.', reason: d.reason, guard: d.guard, source: d.source, ...(!d.pass && { tried: d.price }) });
     best = { who: id, price: d.price };
     ev.push({ who: id, type: 'offer', price: d.price, say: d.reason, reason: d.reason, guard: d.guard, asked: d.asked, source: d.source });
-  }
+  });
   // the champ names its ask for this round; accepting is a code rule, not the model's call
   const [lo, hi] = sell ? [brief.floor, rules.maxPrice] : [rules.minPrice, brief.floor];
   const c = agents[me] || {};
@@ -116,7 +120,7 @@ async function playRound({ brief, rules, round, me, rivals, best, history = [], 
   const ask = d.pass ? (sell ? hi : lo) : d.price, meets = best && (sell ? best.price >= ask : best.price <= ask);
   const ok = best && (sell ? best.price >= brief.floor : best.price <= brief.floor);
   const base = { who: me, ask, reason: d.reason, guard: d.guard, asked: d.asked, source: d.source };
-  if (meets || (last && ok)) ev.push({ ...base, type: 'accept', say: `DEAL! <b>${money(best.price)}</b>!` });
+  if (meets || (last && ok)) ev.push({ ...base, type: 'accept', price: best.price, say: `DEAL! <b>${money(best.price)}</b>!` });
   else if (last) ev.push({ ...base, type: 'walk', say: d.reason || 'Nope. I’m walking away.' });
   else if (best) ev.push({ ...base, type: 'reject', say: `${d.reason} <b>${money(ask)}</b>.` });
   return ev;

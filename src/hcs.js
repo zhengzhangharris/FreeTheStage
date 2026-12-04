@@ -12,10 +12,10 @@ function decisionLog() {
   }).catch(err => console.error('HCS submit failed:', err.message)));
   // one compact message per decision in a round
   const logRound = (negotiation, round, events) => Promise.all(events.map(e => submit({
-    n: negotiation, r: round, agent: e.who, act: e.type, price: e.price ?? e.ask ?? null,
+    n: negotiation, r: round, agent: e.who, act: e.type, price: e.price ?? e.ask ?? e.tried ?? null,
     why: (e.reason || '').slice(0, 120), guard: e.guard || null, asked: e.asked ?? null, by: e.source || null,
   })));
-  return { topic, url: `https://hashscan.io/testnet/topic/${topic}`, logRound, flush: () => queue };
+  return { topic, url: `https://hashscan.io/testnet/topic/${topic}`, submit, logRound, flush: () => queue };
 }
 
 module.exports = { decisionLog };

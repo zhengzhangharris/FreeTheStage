@@ -11,7 +11,7 @@ A cartoon auction arena where user-delegated AI agents negotiate and bid under g
 - [OpenAI API](https://developers.openai.com/api/docs) (Responses API with structured outputs, called with plain `fetch`, no SDK): the model behind each agent's offers (default `gpt-6-luna`).
 - [Anthropic TypeScript/JS SDK](https://github.com/anthropics/anthropic-sdk-typescript) (`@anthropic-ai/sdk`): optional alternative model provider for the agents (Claude), used only when no OpenAI key is set.
 - [Hedera JavaScript SDK](https://github.com/hiero-ledger/hiero-sdk-js) (`@hashgraph/sdk`): creates the agents' testnet accounts and the HCS topic, and submits decision messages.
-- [ethers](https://docs.ethers.org/v6/) v6.13.4: wallet connection and contract calls in the page, loaded from jsDelivr (pinned, with SRI) only when you press Connect wallet.
+- [ethers](https://docs.ethers.org/v6/) v6 (npm): the local server signs each agent's contract calls from that agent's own testnet account.
 - [Foundry](https://getfoundry.sh) (forge): compiles and tests `contracts/Mechanism.sol` (`forge test`). No Solidity libraries are used.
 
 ## Deployments
@@ -19,7 +19,7 @@ A cartoon auction arena where user-delegated AI agents negotiate and bid under g
 | Contract | Network | Address |
 |---|---|---|
 | `Mechanism` v4 (agents bid from their own accounts, HBAR escrow, payout/refund, contract NFT, grades) | Hedera testnet (chain id 296) | [`0xfd3eCCfE55667EB3183bb431fbd6869d87D4F549`](https://hashscan.io/testnet/contract/0xfd3eCCfE55667EB3183bb431fbd6869d87D4F549) |
-| `Mechanism` v3 (superseded; still used by the optional MetaMask path in the page) | Hedera testnet (chain id 296) | [`0x407DC2Ec7bB3D2D24c24AD89555934333EED1b67`](https://hashscan.io/testnet/contract/0x407DC2Ec7bB3D2D24c24AD89555934333EED1b67) |
+| `Mechanism` v3 (superseded) | Hedera testnet (chain id 296) | [`0x407DC2Ec7bB3D2D24c24AD89555934333EED1b67`](https://hashscan.io/testnet/contract/0x407DC2Ec7bB3D2D24c24AD89555934333EED1b67) |
 | `Mechanism` v2 (superseded) | Hedera testnet (chain id 296) | [`0x507051c3F4c629e34b7ff87F3d2104ECf97746D7`](https://hashscan.io/testnet/contract/0x507051c3F4c629e34b7ff87F3d2104ECf97746D7) |
 | `Mechanism` v1 (superseded) | Hedera testnet (chain id 296) | [`0x9Df522865495F97D08F584C8B9b2aFDb2aa926a2`](https://hashscan.io/testnet/contract/0x9Df522865495F97D08F584C8B9b2aFDb2aa926a2) |
 
