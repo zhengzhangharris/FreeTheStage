@@ -40,8 +40,9 @@ Live agents on Hedera testnet:
  pick champ, item, prices                  
  solver.js → public rules + hidden         
  benchmark                                 
- TOSS ──── POST /api/open ───────────────▶ onchain.js: each agent signs with its own ──▶  Mechanism v6 (EVM)
-                                           account: open + sealed envelope, join          open / join
+ TOSS ──── POST /api/open ───────────────▶ onchain.js: each agent signs with its own ──▶  Mechanism v7 (EVM)
+                                           account: open + sealed envelope, join          open / join (+ termsHash:
+                                                                                        item + clauses)
  each round ─ POST /api/round ───────────▶ agents.js: ask the model per agent        
                                            (OpenAI Responses API, strict JSON)       
                                            guard(): clamp to the owner's range       
@@ -49,8 +50,10 @@ Live agents on Hedera testnet:
                 guardrail) ─────────────── onchain.js: every offer is a bid tx ──────▶  bid (buyers escrow HBAR)
  judge.js → grades vs hidden benchmark     
  POST /api/settle ───────────────────────▶ referee settles, agents reveal ───────────▶  settle: pay seller, refund
-                                                                                        rest, record the deal;
+                                                                                        rest, record the deal and
+                                                                                        the final terms hash;
                                                                                         reveal checks envelopes
+                                           hcs.js: full terms JSON (referee) ─────────▶  HCS topic (terms message)
  Moment box office (mock) /api/revenue ──▶ referee reports revenue ──────────────────▶  reportRevenue (event)
                                            hts.js: mint contract NFT, send to seller ▶  HTS token (deal contracts)
  GET /api/run ◀── tx links for the contract screen
@@ -59,6 +62,7 @@ Live agents on Hedera testnet:
 - `src/solver.js` turns both sides' private values into public rules (rounds, price range, minimum step) and a hidden benchmark range.
 - `src/judge.js` grades each agent A/B/C by how far the result landed from the benchmark; only letters come out, never numbers.
 - `src/agents.js` is the agents' brain and the guardrails. `src/onchain.js` runs one negotiation on the contract. `src/hcs.js` is the decision log. `src/kit.js` wraps Hedera Agent Kit. `src/hts.js` mints the deal contract NFT through Agent Kit.
+- `src/clauses.js` resolves the clauses before price. `src/terms.js` builds the canonical terms JSON and its sha256.
 - `contracts/Mechanism.sol` is the on-chain mechanism: commit-reveal envelopes, HBAR escrow, payout and refunds, the deal record with grades, and the mock revenue report.
 - Game dollars map to small on-chain amounts: $10 = 1 unit = 0.01 HBAR, so a $300 deal moves 0.3 HBAR.
 
@@ -92,15 +96,17 @@ Live agents on Hedera testnet:
 
 | Contract | Network | Address |
 |---|---|---|
-| `Mechanism` v6 (referee protocol enforced on-chain: turn order, one-sided/alternating, round limit; on-chain accept; public `spePrice()`; benchmark committed at open and verified after reveal; deal record with grades; the contract NFT is the HTS one below) | Hedera testnet (chain id 296) | [`0x2Eb67b3AD6bC4f1F0928b02b56545085A6d99E1E`](https://hashscan.io/testnet/contract/0x2Eb67b3AD6bC4f1F0928b02b56545085A6d99E1E) |
+| `Mechanism` v7 (referee protocol enforced on-chain: turn order, one-sided/alternating, round limit; on-chain accept; public `spePrice()`; benchmark committed at open and verified after reveal; deal record with grades; `termsHash` committed at open and `finalTerms` stored at settle; the contract NFT is the HTS one below) | Hedera testnet (chain id 296) | [`0xD1F2111E3937C25B9B0418c2fb1817C2202cb202`](https://hashscan.io/testnet/contract/0xD1F2111E3937C25B9B0418c2fb1817C2202cb202) |
 
 Earlier testnet versions: see git history.
 
 **What is on-chain and what is not (referee).** Choosing the protocol runs off-chain on the local server, because it needs both sides' private valuations. The SPE formula itself is on-chain as the public pure function `spePrice()` (same integer math and test vectors as `src/solver.js`). The chosen protocol is stored at `open()` and enforced on every `bid()`/`accept()`, and the referee can only settle the deal that was accepted on-chain. The benchmark (SPE price) is committed as a hash at `open()`, before anyone bids. After the envelopes are revealed, `verifyBenchmark()` recomputes it from the revealed floor and cap and checks it against that commitment.
 
-**Deal contract NFT (HTS):** collection [`0.0.11725480`](https://hashscan.io/testnet/token/0.0.11725480) "Arena Deal Contract" (ARENA), a native Hedera Token Service NFT, so it shows on HashScan and in Hedera wallets. Every step goes through Hedera Agent Kit tools: the referee created the collection (`create_non_fungible_token_tool`); after a deal settles on the contract, the referee (treasury and supply key) mints one serial (`mint_non_fungible_token_tool`), the seller agent associates the collection from its own account the first time it sells (`associate_token_tool`), and the referee sends the NFT to it (`transfer_non_fungible_token_tool`). HTS metadata is limited to 100 bytes, so each NFT carries a compact line (`ARENA v5 #<deal> <units>u <grades> hcs:<topic>#<seq>`) that points to the full settlement message on the HCS decision log. We mint from the server with Agent Kit rather than from the contract through the HTS precompile: the operator key already holds the supply key, and the contract would need its own HBAR and supply key for each mint.
+**Deal terms on-chain.** The terms are canonical JSON (sorted keys, no whitespace, `src/terms.js`). At `open()` the contract stores `termsHash`, the sha256 of the item (name, description, details, sha256 of the photo) and the resolved clauses, before any bid; no prices or private ranges are in it. At settlement the referee builds the full terms (item, clauses with who fixed each, price, the parties' UAIDs, the protocol, the grades and `termsHash`), stores their sha256 in the contract as `finalTerms` inside the `settle()` tx, and publishes exactly that JSON on the HCS log (split into HCS chunks when it is longer than 1 KB). Anyone can hash the HCS message and compare it with `get(id).finalTerms`, then hash its item and clauses and compare with `termsHash`.
 
-**Agent identities (HCS-14):** every agent and the referee has a `did:hedera` issued from its own account with the Hashgraph Online standards SDK; the DID document is published on its own HCS topic, so the identity is on-chain. The SDK wraps it as a Universal Agent ID (`uaid:did:…;uid=<account>;proto=hcs-10;nativeId=hedera:testnet:<account>`). The page shows the ID on the champ card, the match cards and the details panel, and every decision message on the HCS log carries the agent's UAID (settlement messages carry the referee's).
+**Deal contract NFT (HTS):** collection [`0.0.11725480`](https://hashscan.io/testnet/token/0.0.11725480) "Arena Deal Contract" (ARENA), a native Hedera Token Service NFT, so it shows on HashScan and in Hedera wallets. Every step goes through Hedera Agent Kit tools: the referee created the collection (`create_non_fungible_token_tool`); after a deal settles on the contract, the referee (treasury and supply key) mints one serial (`mint_non_fungible_token_tool`), the seller agent associates the collection from its own account the first time it sells (`associate_token_tool`), and the referee sends the NFT to it (`transfer_non_fungible_token_tool`). HTS metadata is limited to 100 bytes, so each NFT carries a compact line (`ARENA v7 #<deal> <units>u <grades> terms:<HCS transaction id>`) that points to the full terms message on the HCS log. We mint from the server with Agent Kit rather than from the contract through the HTS precompile: the operator key already holds the supply key, and the contract would need its own HBAR and supply key for each mint.
+
+**Agent identities (HCS-14):** every agent and the referee has a `did:hedera` issued from its own account with the Hashgraph Online standards SDK; the DID document is published on its own HCS topic, so the identity is on-chain. The SDK wraps it as a Universal Agent ID (`uaid:did:…;uid=<account>;proto=hcs-10;nativeId=hedera:testnet:<account>`). The page shows the ID on the champ card, the match cards and the details panel, and every decision message on the HCS log carries the agent's UAID (the terms message carries the seller's, the buyer's and the referee's).
 
 | Agent | Account | DID document topic |
 |---|---|---|
@@ -113,7 +119,7 @@ Earlier testnet versions: see git history.
 
 Full DIDs and UAIDs are in `src/agent-ids.js`.
 
-**Agent decision log (HCS):** topic [`0.0.11722776`](https://hashscan.io/testnet/topic/0.0.11722776). One message per agent decision (see Audit trail above), plus one settlement message per deal from the referee.
+**Agent decision log (HCS):** topic [`0.0.11722776`](https://hashscan.io/testnet/topic/0.0.11722776). One message per agent decision (see Audit trail above), plus one full terms message per deal from the referee.
 
 **Sample run (Dec 4, 2026, DUEL, GPT agents, deal at $280):** deal #4 on v6, Seller opens · Alternating · 6 rounds, fairest-deal goal; Puffo asked $445 → $400 → $360, Vaulty offered $250 → $260 → $280 and Puffo accepted in round 6, exactly at the verified fair price. [open](https://hashscan.io/testnet/transaction/0xf99548cbfebd0561ad958e51b41f0d0fc3f49f349ea53e1ee459770dae0529b3) · [benchmark verified](https://hashscan.io/testnet/transaction/0xc5f3c5a98d395d4e798c3673db39e99bc124adc4eb6749f2cad1ff9582b311e9) · [settlement](https://hashscan.io/testnet/transaction/0x958e825a49b7ea0559c275b52ec00714e2c906e104073085033fb4f5d4b9f172) · [HCS result](https://hashscan.io/testnet/transaction/0.0.11707065-1796375747-523461696) · [contract NFT #9](https://hashscan.io/testnet/token/0.0.11725480/9). A full run costs about 1–3 testnet HBAR in fees.
 

@@ -624,7 +624,7 @@ function renderChain(){
   const el=$('#onchain');if(!el)return;
   el.innerHTML=`<small>ON HEDERA${o.id?' · DEAL #'+o.id:''} · EACH AGENT SIGNS FROM ITS OWN ACCOUNT</small>
     <ol>${(o.txs||[]).map(t=>`<li>${link(t.url,t.label)}</li>`).join('')}</ol>
-    <p>${o.done?(o.deal?'Settled ✓ seller paid, extra escrow refunded':'Settled ✓ no deal, all escrow refunded')+' · '+link(o.contract,'contract')+(o.nft?' · '+link(o.nft.url,`Contract NFT · ${o.nft.token}/#${o.nft.serial}`):''):'Working on it…'}${srv.hcs?' · '+link(srv.hcs,'agent decision log (HCS)'):''}</p>${o.errors?.length?`<p>${o.errors.join('<br>')}</p>`:''}`;
+    <p>${o.done?(o.deal?'Settled ✓ seller paid, extra escrow refunded':'Settled ✓ no deal, all escrow refunded')+' · '+link(o.contract,'contract')+(o.nft?' · '+link(o.nft.url,`Contract NFT · ${o.nft.token}/#${o.nft.serial}`):'')+(o.terms?.final?` · terms sha256 <code>${o.terms.final.slice(0,12)}…</code>`:''):'Working on it…'}${srv.hcs?' · '+link(srv.hcs,'agent decision log (HCS)'):''}</p>${o.errors?.length?`<p>${o.errors.join('<br>')}</p>`:''}`;
 }
 // the local agent server (node server.js) is optional: without it the page plays offline with scripted rivals
 let srv={};

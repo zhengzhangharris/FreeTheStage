@@ -7,7 +7,8 @@ pragma solidity ^0.8.20;
 /// envelopes are revealed, verifyBenchmark() recomputes it with the public spePrice() formula and checks the commitment.
 /// Every agent bids from its own account; buyer-side bids are backed by escrowed HBAR. A responder accepts on-chain,
 /// and the referee can only settle the deal that was accepted: it pays the seller, refunds the rest and stores grades.
-/// The deal's contract NFT is a native Hedera Token Service NFT, minted by the referee after settlement (src/hts.js).
+/// The deal's terms are hashed on-chain: termsHash (item + clauses, committed at open) and finalTerms (sha256 of the full
+/// terms JSON the referee publishes on HCS at settlement). The contract NFT is a native HTS NFT pointing to that message.
 contract Mechanism {
     /// one price unit = 0.01 HBAR. Inside Hedera's EVM msg.value is in tinybars (8 decimals).
     uint256 public constant UNIT = 1e6;
@@ -42,6 +43,8 @@ contract Mechanism {
         address agreedWith;
         uint256 agreedPrice;
         uint256 benchmark;
+        bytes32 termsHash;
+        bytes32 finalTerms;
     }
 
     struct Offer {
@@ -67,13 +70,18 @@ contract Mechanism {
     event Paid(uint256 indexed id, address indexed to, uint256 amount);
     event RevenueReported(uint256 indexed id, uint256 amount, uint256 sellerShare, uint256 buyerShare);
     event Revealed(uint256 indexed id, address indexed party, uint256 value);
+    event TermsCommitted(uint256 indexed id, bytes32 termsHash);
+    event TermsFinal(uint256 indexed id, bytes32 finalTerms);
 
-    function open(bool sells, address referee, Rules calldata rules, bytes32 commitment, bytes32 benchmarkCommit) external returns (uint256 id) {
+    /// termsHash: sha256 of the item and the resolved clauses (no prices), fixed before any bid
+    function open(bool sells, address referee, Rules calldata rules, bytes32 commitment, bytes32 benchmarkCommit, bytes32 termsHash) external returns (uint256 id) {
         require(rules.minPrice <= rules.maxPrice && rules.rounds > 0 && rules.deltaBps <= 10000, "bad rules");
         id = ++count;
         Negotiation storage n = negotiations[id];
         (n.referee, n.opener, n.openerSells, n.rules, n.benchmarkCommit) = (referee, msg.sender, sells, rules, benchmarkCommit);
+        n.termsHash = termsHash;
         emit Opened(id, msg.sender, sells, referee, rules, benchmarkCommit);
+        emit TermsCommitted(id, termsHash);
         _join(id, commitment);
     }
 
@@ -138,12 +146,14 @@ contract Mechanism {
         } else require(msg.value == 0, "sellers escrow nothing");
     }
 
-    function settle(uint256 id, address winner, bool deal, uint256 price, bytes1 sellerGrade, bytes1 buyerGrade) external {
+    /// finalTerms: sha256 of the full terms JSON published on HCS (item, clauses, price, parties, protocol, termsHash)
+    function settle(uint256 id, address winner, bool deal, uint256 price, bytes1 sellerGrade, bytes1 buyerGrade, bytes32 finalTerms) external {
         Negotiation storage n = negotiations[id];
         require(msg.sender == n.referee, "not referee");
         require(!n.settled, "settled");
         require(_isGrade(sellerGrade) && _isGrade(buyerGrade), "bad grade");
-        n.settled = true;
+        (n.settled, n.finalTerms) = (true, finalTerms);
+        emit TermsFinal(id, finalTerms);
         if (deal) {
             require(n.agreed && winner == n.agreedWith && price == n.agreedPrice, "not the accepted deal");
             (n.seller, n.buyer) = n.openerSells ? (n.opener, winner) : (winner, n.opener);

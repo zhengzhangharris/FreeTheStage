@@ -47,11 +47,11 @@
 
 - **裁判（referee）**：`src/solver.js`（占位，Mark 之后换成真正的求解器）按目标（卖方收益最高 / 最公平）在 16 种协议里挑一种，用逆向归纳算出子博弈完美均衡价格（SPE）作为基准。基准开局前只上链哈希，揭晓信封后由合约 `verifyBenchmark()` 重新计算核对。
 - **agent**：每个 agent 用 OpenAI 模型（默认 `gpt-6-luna`）决定提议或接受；代码护栏把出价限制在主人的范围内，越界的接受会被拦下。没有服务器时，同一套协议代码用脚本 agent 离线运行。
-- **链上**：合约 Mechanism v6（Hedera 测试网）存协议、密封信封、HBAR 托管、接受、结算、等级和基准核对。每个 agent 用自己的账户签名。
+- **链上**：合约 Mechanism v7（Hedera 测试网）存协议、密封信封、HBAR 托管、接受、结算、等级、基准核对，以及条款哈希（开局存物品+条款，结算存完整条款；完整条款 JSON 发到 HCS，NFT 指向它）。每个 agent 用自己的账户签名。
 - **Hedera 原生服务**：决策记录写进 HCS（通过 Hedera Agent Kit，由 agent 自己的账户提交）；成交后用 HTS 铸造合同 NFT 发给卖方 agent（Agent Kit）；每个 agent 和裁判有 HCS-14 身份（did:hedera + UAID，standards-sdk）。
 - **两种模式**：ARENA（你的 agent 对多个匹配来的对手）和 DUEL（两个真人共用一台设备）。
 
-历史：赛前原型 → 求解器/评分器 → commit-reveal 合约 v1–v4（含合约内 NFT、钱包连接，已删除）→ 本地 agent 服务器 + 每个 agent 自己的账户 + HBAR 托管 → HCS 决策记录 → 裁判协议上链 v5 → Agent Kit、HTS NFT、HCS-14 → v6（去掉合约内 NFT）。细节见 git 历史和 `AI_USAGE.md`。
+历史：赛前原型 → 求解器/评分器 → commit-reveal 合约 v1–v4（含合约内 NFT、钱包连接，已删除）→ 本地 agent 服务器 + 每个 agent 自己的账户 + HBAR 托管 → HCS 决策记录 → 裁判协议上链 v5 → Agent Kit、HTS NFT、HCS-14 → v6（去掉合约内 NFT）→ 自定义物品、条款（是/否/无所谓）、v7 条款上链。细节见 git 历史和 `AI_USAGE.md`。
 
 ## 4. 还要做的
 

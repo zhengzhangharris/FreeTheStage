@@ -1,5 +1,6 @@
 // Decision audit trail: one HCS message per agent decision, submitted through Hedera Agent Kit by the deciding agent's own
-// account (the referee's account for referee messages). Optional: does nothing without HCS_TOPIC_ID.
+// account (the referee's account for referee messages, including the full deal terms at settlement; long messages are
+// split into HCS chunks by the SDK). Optional: does nothing without HCS_TOPIC_ID.
 const { signer } = require('./kit.js');
 const ids = require('./agent-ids.js');
 
@@ -7,7 +8,7 @@ function decisionLog() {
   const topic = process.env.HCS_TOPIC_ID;
   if (!topic) return null;
   let queue = Promise.resolve();
-  const submit = (msg, by = 'referee') => (queue = queue.then(() => signer(by)('submit_topic_message_tool', { topicId: topic, message: JSON.stringify(msg) }))
+  const submit = (msg, by = 'referee') => (queue = queue.then(() => signer(by)('submit_topic_message_tool', { topicId: topic, message: typeof msg === 'string' ? msg : JSON.stringify(msg) }))
     .catch(err => console.error('HCS submit failed:', err.message)));
   // one compact message per decision in a round, signed by the agent that made it
   const logRound = (negotiation, round, events) => Promise.all(events.map(e => submit({

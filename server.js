@@ -5,7 +5,6 @@ const path = require('node:path');
 const { playRound, openaiModel, scriptedModel } = require('./src/agents.js');
 const { decisionLog } = require('./src/hcs.js');
 const { contractNft } = require('./src/hts.js');
-const ids = require('./src/agent-ids.js');
 const { chain: makeChain } = require('./src/onchain.js');
 
 try { process.loadEnvFile(path.join(__dirname, '.env')); } catch {}
@@ -57,12 +56,13 @@ http.createServer(async (req, res) => {
       }
       if (url.pathname === '/api/finish' && run) { chain.finish(run); return send(res, 200, { ok: true }); }
       if (url.pathname === '/api/settle' && run) {
-        chain.settle(run, body, async (ok, units) => {
-          const id = run.id.toString(), rec = await hcs?.submit({ n: run.key, id, referee: ids.referee?.uaid ?? null, act: body.deal ? 'settled' : 'no deal', price: body.deal ? body.price : null, grades: body.grades });
-          if (rec) run.txs.push({ label: 'Result recorded on the HCS decision log', url: rec.url });
+        // the full terms JSON (its sha256 is in the settle tx) goes on the HCS log; the contract NFT points to that message
+        chain.settle(run, body, async (ok, units, json) => {
+          const id = run.id.toString(), rec = await hcs?.submit(json);
+          if (rec) { run.termsTx = rec.transactionId; run.txs.push({ label: 'Full deal terms published on HCS (sha256 stored in the contract)', url: rec.url }); }
           if (!ok || !body.deal || !nft) return;
           const seller = run.sells ? run.me : body.winner, g = body.grades;
-          run.nft = await nft.mint(`ARENA v6 #${id} ${units}u ${g.seller}${g.buyer}${rec ? ` hcs:${rec.transactionId}` : ''}`, seller);
+          run.nft = await nft.mint(`ARENA v7 #${id} ${units}u ${g.seller}${g.buyer}${rec ? ` terms:${rec.transactionId}` : ''}`, seller);
           run.txs.push(...run.nft.txs);
         });
         return send(res, 200, { ok: true });

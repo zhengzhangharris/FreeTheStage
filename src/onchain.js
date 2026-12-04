@@ -1,18 +1,19 @@
-// Runs a negotiation on the Mechanism v6 contract with each agent signing from its own Hedera account. The referee's
+// Runs a negotiation on the Mechanism v7 contract with each agent signing from its own Hedera account. The referee's
 // protocol is stored at open and enforced by the contract; the referee commits to the SPE benchmark and verifies it after reveal.
 // Game dollars map to on-chain units: $10 = 1 unit = 0.01 HBAR. The referee (operator in .env) settles.
 const e = require('ethers');
 const { spePrice } = require('./solver.js');
+const T = require('./terms.js');
 
-const ADDRESS = '0x2Eb67b3AD6bC4f1F0928b02b56545085A6d99E1E';
+const ADDRESS = '0xD1F2111E3937C25B9B0418c2fb1817C2202cb202';
 const RULES = '(uint8 rounds,bool sellerFirst,bool alternating,uint8 objective,uint16 deltaBps,uint256 minPrice,uint256 maxPrice,uint256 step)';
 const ABI = [
-  `function open(bool sells,address referee,${RULES} rules,bytes32 commitment,bytes32 benchmarkCommit) returns (uint256)`,
+  `function open(bool sells,address referee,${RULES} rules,bytes32 commitment,bytes32 benchmarkCommit,bytes32 termsHash) returns (uint256)`,
   'function accept(uint256 id,uint8 round,address proposer) payable',
   'function verifyBenchmark(uint256 id,address counterparty,uint256 price,bytes32 salt)',
   'function join(uint256 id,bytes32 commitment)',
   'function bid(uint256 id,uint8 round,uint256 price) payable',
-  'function settle(uint256 id,address winner,bool deal,uint256 price,bytes1 sellerGrade,bytes1 buyerGrade)',
+  'function settle(uint256 id,address winner,bool deal,uint256 price,bytes1 sellerGrade,bytes1 buyerGrade,bytes32 finalTerms)',
   'function reveal(uint256 id,uint256 value,bytes32 salt)',
   'function reportRevenue(uint256 id,uint256 amount)',
   `event Opened(uint256 indexed id,address indexed opener,bool openerSells,address referee,${RULES} rules,bytes32 benchmarkCommit)`,
@@ -65,12 +66,13 @@ function chain() {
     const price = spePrice(floor, cap, sellerFirst, alternating, rules.rounds, DELTA);
     const bench = { cp, floor, cap, price, salt: e.hexlify(e.randomBytes(32)) };
     const benchCommit = price == null ? e.ZeroHash : e.solidityPackedKeccak256(['uint256', 'uint256', 'uint256', 'bytes32'], [price, floor, cap, bench.salt]);
-    const run = { key, me, rivals, sells, salt, value, r, bench, escrow: {}, txs: [], errors: [], queue: Promise.resolve(), id: null, done: false };
+    const terms = T.opening(brief, rules), termsHash = T.sha256(T.canonical(terms));
+    const run = { key, me, rivals, sells, salt, value, r, bench, rules, terms, termsHash, escrow: {}, txs: [], errors: [], queue: Promise.resolve(), id: null, done: false };
     runs.set(key, run);
     step(run, async () => {
       await topUp([me, ...rivals]);
       const tx = await send(run, 'Protocol + sealed envelope + benchmark commitment (open)', () => as(me).open(sells, referee.address,
-        [rules.rounds, sellerFirst, alternating, rules.objective === 'seller' ? 0 : 1, DELTA, r.min, r.max, Math.max(1, units(rules.step))], seal(me), benchCommit));
+        [rules.rounds, sellerFirst, alternating, rules.objective === 'seller' ? 0 : 1, DELTA, r.min, r.max, Math.max(1, units(rules.step))], seal(me), benchCommit, termsHash));
       const rc = tx && await provider.getTransactionReceipt(tx.hash);
       const log = rc?.logs.map(l => { try { return as(me).interface.parseLog(l); } catch { return null; } }).find(l => l?.name === 'Opened');
       if (!log) throw new Error('open failed');
@@ -116,15 +118,19 @@ function chain() {
     }));
   }
 
-  // after(ok, units) runs inside the same step (HCS record, HTS contract NFT) before the run is marked done
+  // the full terms JSON is hashed into the settle tx; after(ok, units, json) publishes it (HCS) and mints the contract NFT
+  // (HTS) inside the same step, before the run is marked done
   function settle(run, { winner, deal, price, grades }, after) {
     finish(run);
     return step(run, async () => {
       if (run.id == null) return;
-      const p = deal ? clampU(run, price) : 0;
-      const ok = await send(run, deal ? 'Settlement: pay seller, refund the rest, record the deal' : 'Settlement: no deal, refund all escrow',
-        () => as('referee').settle(run.id, deal ? wallet(winner).address : e.ZeroAddress, deal, p, e.hexlify(e.toUtf8Bytes(grades.seller)), e.hexlify(e.toUtf8Bytes(grades.buyer))));
-      await after?.(!!ok, p).catch(err => run.errors.push(err.message));
+      const p = deal ? clampU(run, price) : 0, other = deal ? winner : null;
+      const json = T.canonical(T.settled(run.terms, { contract: ADDRESS, id: run.id.toString(), deal, price, units: p, rules: run.rules, grades,
+        seller: run.sells ? run.me : other, buyer: run.sells ? other : run.me }));
+      run.finalTerms = T.sha256(json);
+      const ok = await send(run, deal ? 'Settlement: pay seller, refund the rest, record the deal and the terms hash' : 'Settlement: no deal, refund all escrow, record the terms hash',
+        () => as('referee').settle(run.id, deal ? wallet(winner).address : e.ZeroAddress, deal, p, e.hexlify(e.toUtf8Bytes(grades.seller)), e.hexlify(e.toUtf8Bytes(grades.buyer)), run.finalTerms));
+      await after?.(!!ok, p, json).catch(err => run.errors.push(err.message));
       run.done = true;
     });
   }
@@ -133,7 +139,8 @@ function chain() {
 
   const status = run => ({ id: run.id?.toString() ?? null, done: run.done, txs: run.txs, errors: run.errors,
     benchmark: run.verified ? { price: run.bench.price, floor: run.bench.floor, cap: run.bench.cap, unit: '$10' } : null,
-    contract: run.done && run.id != null ? `https://hashscan.io/testnet/contract/${ADDRESS}` : null, nft: run.nft || null });
+    contract: run.done && run.id != null ? `https://hashscan.io/testnet/contract/${ADDRESS}` : null, nft: run.nft || null,
+    terms: { open: run.termsHash, final: run.finalTerms || null } });
 
   return { ADDRESS, runs, open, bids, finish, settle, revenue, status };
 }
