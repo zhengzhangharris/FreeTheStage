@@ -263,6 +263,9 @@ input[type=range]::-moz-range-thumb{width:24px;height:24px;border-radius:50%;bac
 .grades span{display:flex;align-items:center;gap:6px}
 .grades i{font-style:normal;width:34px;height:34px;border-radius:50%;display:grid;place-items:center;font-size:22px;color:#fff;border:3px solid #4a2a0e;-webkit-text-stroke:1px #4a2a0e;rotate:-8deg}
 .gA{background:var(--mint)}.gB{background:var(--gold)}.gC{background:var(--coral)}
+.onchain{width:100%;font:500 13px/1.3 var(--body);border-top:2px dashed #c98a2a;padding-top:8px}
+.onchain small{font:600 11px var(--body);letter-spacing:.1em;color:#a8703a}.onchain p{margin:4px 0}.onchain a{color:#c73a52;font-weight:600}
+.paper .onchain .cta{width:100%;font-size:15px;padding:8px}
 .paper .cta{align-self:stretch;margin-top:4px;font-size:19px;padding:10px}
 /* desktop: stage on the left, controls in a side panel */
 .top{display:flex;flex-direction:column;align-items:center;gap:8px}
@@ -468,7 +471,17 @@ for(const id of ['goal','floor'])$('#'+id).oninput=e=>{
 function seat(){AGENTS.forEach(id=>{const e=el(id);e.classList.remove('act','dim','win');e.classList.toggle('me',id===S.me);e.classList.toggle('off',id!==S.me);mood(id,'idle')})}
 function pips(n,total){$('#pips').innerHTML=[...Array(total)].map((_,i)=>`<i class="${i<n?'on':''}"></i>`).join('')}
 
-let brief,rules,rivals=[],busy=false,contract='';
+let brief,rules,rivals=[],busy=false,contract='',onchain=null;
+const errMsg=err=>(err.shortMessage||err.message||'').slice(0,80);
+function renderChain(){
+  const o=onchain;if(!o)return;const a=(h,t)=>h?`<a href="${Chain.txUrl(h)}" target="_blank" rel="noopener">${t}</a>`:'';
+  const seal=$('#seal');if(seal)seal.innerHTML=o.failed||(o.openTx?`Sealed on Hedera ✓ deal #${o.id} · ${a(o.openTx,'view tx')}`:'Sealing on Hedera… check your wallet');
+  const box=$('#onchain');if(!box)return;
+  const links=[a(o.openTx,'Rules + sealed envelopes'),a(o.settleTx,o.deal?'Settlement, bid log + NFT':'Settlement + bid log'),a(o.revealTx,'Reveal')].filter(Boolean).join(' · ');
+  box.innerHTML=`<small>ON HEDERA${o.id?' · DEAL #'+o.id:''}</small><p>${links}</p><p>${o.failed||o.status||''}</p>${o.settleTx&&!o.revealTx&&!o.failed?'<button class="cta alt" id="reveal">REVEAL MY ENVELOPE</button>':''}`;
+  const r=$('#reveal');if(r)r.onclick=()=>{r.disabled=true;o.status='Opening your envelope… check your wallet';renderChain();
+    Chain.mine('reveal',{id:o.id,value:o.mine.value,salt:o.mine.salt}).then(h=>{o.revealTx=h;o.status='Envelope opened ✓ it matches the seal'},err=>{o.failed='Reveal failed: '+errMsg(err)}).finally(renderChain)};
+}
 (function init(){
   mood('host','idle');
   AGENTS.forEach((id,i)=>world.insertAdjacentHTML('beforeend',`<div class="char agent" id="c-${id}" style="--d:${i}"></div>`));
@@ -554,7 +567,7 @@ async function stepUp(r,txt){
 $('#spd').onclick=()=>{speed=speed===1?2.2:1;$('#spd').textContent=speed===1?'SPEED ×1':'SPEED ×2'};
 $('#back').onclick=()=>{if(!busy){clearStage();show('st3')}};
 $('#again').onclick=()=>{clearStage();stage.classList.add('in-lobby');lobby();show('st1')};
-$('#seeC').onclick=()=>{$('#veil').innerHTML=contract;$('#veil').hidden=false;$('#closeC').onclick=()=>$('#veil').hidden=true};
+$('#seeC').onclick=()=>{$('#veil').innerHTML=contract;$('#veil').hidden=false;renderChain();$('#closeC').onclick=()=>$('#veil').hidden=true};
 
 // toss the order to the referee, then let the exchange find rivals
 $('#send').onclick=async()=>{
@@ -576,17 +589,18 @@ $('#send').onclick=async()=>{
   $('#rules').innerHTML=`<h3>TONIGHT’S RULES</h3><div><b>GAME</b>${rules.game}</div><div><b>FIRST MOVE</b>${rules.first}</div><div><b>ROUNDS</b>${rules.rounds} rounds max</div>
     <div><b>AFTER A “NO”</b>${rules.rotate?'Next rival leads the new round':'Same order, new offers'}</div><div><b>MIN STEP</b>${cash(rules.step)}</div>${rules.minPrice!=null?`<div><b>PRICE RANGE</b>${cash(rules.minPrice)} – ${cash(rules.maxPrice)}</div>`:''}<div><b>NO DEAL</b>${rules.fail}</div>`;
   $('#rules').hidden=$('#start').hidden=$('#back').hidden=false;mood('host','idle');busy=false;
-  if(Chain.connected&&rules.minPrice!=null){
-    $('#rules').insertAdjacentHTML('beforeend','<div><b>ON-CHAIN</b><span id="seal">Sealing on Hedera… check your wallet</span></div>');
-    Chain.sealMine({role:brief.role,value:brief.floor,rules,rivalId:found[0].id})
-      .then(r=>$('#seal').innerHTML=`Sealed on Hedera ✓ deal #${r.id} · <a href="${Chain.txUrl(r.createTx)}" target="_blank" rel="noopener">rules</a> · <a href="${Chain.txUrl(r.commitTx)}" target="_blank" rel="noopener">seal</a>`)
-      .catch(err=>$('#seal').textContent='Not sealed: '+(err.shortMessage||err.message));
+  onchain=null;
+  if(Chain.connected&&rules.minPrice!=null&&rules.lims){
+    const o=onchain={},top=Math.round((brief.role==='sell'?Math.max:Math.min)(...Object.values(rules.lims)));
+    $('#rules').insertAdjacentHTML('beforeend','<div><b>ON-CHAIN</b><span id="seal"></span></div>');
+    o.p=Chain.mine('open',{role:brief.role,value:brief.floor,rivalValue:top,rules}).then(r=>Object.assign(o,r),err=>{o.failed='Not sealed: '+errMsg(err)}).finally(renderChain);
+    renderChain();
   }
 };
 
 $('#start').onclick=async()=>{
   if(busy)return;busy=true;hush();show('live');toStage();$('#log').innerHTML='';$('#seeC').hidden=$('#again').hidden=true;
-  const me=brief.me,ids=rivals.map(r=>r.id),R=Object.fromEntries(rivals.map(r=>[r.id,r])),sell=brief.role==='sell',memo={},I=CHARS[me],loot=LOOT[S.item],offers={};let best=null,end=null,n=0;
+  const bids=[],me=brief.me,ids=rivals.map(r=>r.id),R=Object.fromEntries(rivals.map(r=>[r.id,r])),sell=brief.role==='sell',memo={},I=CHARS[me],loot=LOOT[S.item],offers={};let best=null,end=null,n=0;
   // intro: VS splash, then your champ turns to face the rivals
   fx(`<div class="l">${svg(me,'happy')}</div><b>VS</b><div class="r" style="--n:${ids.length>1?2:1}">${ids.map(r=>svg(r,'angry')).join('')}</div><p>${I.name} ${sell?'sells':'buys'} one ${loot.name}!</p>`,'vs');
   await sleep(1500);
@@ -603,7 +617,7 @@ $('#start').onclick=async()=>{
         const [word,c,a]=MOVE[CHARS[ev.who].style];if(a==='dash')flash();
         mood(ev.who,'talk');anim(ev.who,a);say(ev.who,ev.say);burst(word,'riv',c,8);await sleep(750);
         await fling('$','coinfx','riv','me');sparks('me');anim(me,'hop');
-        best={who:ev.who,price:ev.price};offers[ev.who]=ev.price;meter(ev.price);$('#rvTxt').textContent='OFFERS '+cash(ev.price);
+        best={who:ev.who,price:ev.price};offers[ev.who]=ev.price;bids.push({round:n,who:ev.who,price:ev.price});meter(ev.price);$('#rvTxt').textContent='OFFERS '+cash(ev.price);
         log(`${nm} ${sell?'bids':'asks'} ${cash(ev.price)}`);await sleep(850);
       }else if(ev.type==='pass'){
         mood(ev.who,'idle');say(ev.who,ev.say);burst('PASS','riv','#8a93b8',6);$('#rvTxt').textContent='Passes';log(`${nm} passes`);await sleep(950);
@@ -639,15 +653,19 @@ $('#start').onclick=async()=>{
       <div class="loot">${loot.svg}One ${loot.name}</div><div class="coinrow"><div class="coin">${cash(best.price)}</div><div class="seal">SEALED!</div></div>
       <ul class="terms"><li>Shaken on in round ${n} of ${rules.rounds}</li><li>${dg>=0?`${cash(dg)} better than your dream price!`:`${cash(-dg)} shy of your dream price`}</li><li>${cash(df)} clear of your walk-away line</li><li>No take-backs. Pinky promise.</li></ul>${grades(W.name)}
       <div class="sigs"><span><small>SELLER</small>${CHARS[a].name}</span><span><small>BUYER</small>${CHARS[b].name}</span></div>
-      <button class="cta" id="closeC">HOORAY!</button></div>`;
+      ${onchain?'<div class="onchain" id="onchain"></div>':''}<button class="cta" id="closeC">HOORAY!</button></div>`;
   }else{
     mood('host','shock');say('host','No sale tonight, folks!');burst('NO SALE','mid','#8a93b8',-6,1);ids.forEach(r=>mood(r,'shock'));log('NO DEAL',1);await sleep(1600);
     contract=`<div class="paper void"><span class="rib">RIPPED UP</span><h3>NO DEAL</h3>
       <div class="duo"><figure>${svg(me,'angry')}<figcaption><small>YOUR CHAMP</small>${I.name}</figcaption></figure><b>✗</b><figure>${svg(best?.who??'host','shock')}<figcaption><small>BEST OFFER</small>${best?CHARS[best.who].name:'Nobody'}</figcaption></figure></div>
       <div class="loot">${loot.svg}One ${loot.name}</div><div class="coinrow"><div class="coin">${best?cash(best.price):'$0'}</div><div class="seal">VOID</div></div>
       <ul class="terms"><li>Best offer never reached your line of ${cash(brief.floor)}</li><li>${I.name} walked away after ${n} rounds</li><li>Your walk-away line stayed safe</li></ul>${grades(best?CHARS[best.who].name:'Rivals')}
-      <button class="cta" id="closeC">OH WELL</button></div>`;
+      ${onchain?'<div class="onchain" id="onchain"></div>':''}<button class="cta" id="closeC">OH WELL</button></div>`;
   }
+  const o=onchain,deal=end.type==='accept';
+  if(o&&G){o.status='Settling on Hedera… check your wallet';o.deal=deal;
+    o.p.then(()=>{if(o.failed)return;return Chain.mine('settle',{id:o.id,deal,price:deal?best.price:0,grades:G,bids}).then(h=>{o.settleTx=h;o.status=`Grades on-chain: you ${my}, rival ${their}`+(deal?' · contract NFT minted':'')})})
+      .catch(err=>{o.failed='Settle failed: '+errMsg(err)}).finally(renderChain)}
   $('#seeC').hidden=$('#again').hidden=false;$('#seeC').click();busy=false;
 };
 $('#wallet').onclick=async()=>{const w=$('#wallet');if(Chain.connected)return;w.textContent='CONNECTING…';

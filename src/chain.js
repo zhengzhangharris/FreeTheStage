@@ -8,28 +8,47 @@
     nativeCurrency: { name: 'HBAR', symbol: 'HBAR', decimals: 18 }, blockExplorerUrls: ['https://hashscan.io/testnet'] };
   const RULES = '(uint32 rounds,uint256 minPrice,uint256 maxPrice,uint256 step)';
   const ABI = [
-    `function create(address seller,address buyer,${RULES} rules) returns (uint256)`,
-    'function commit(uint256 id,bytes32 c)',
+    `function open(address seller,address buyer,${RULES} rules,bytes32 sellerCommit,bytes32 buyerCommit) returns (uint256)`,
+    'function settle(uint256 id,bool deal,uint256 price,bytes1 sellerGrade,bytes1 buyerGrade,(uint8 round,address bidder,uint256 price)[] bids)',
+    'function reveal(uint256 id,uint256 value,bytes32 salt)',
     'function commitment(uint256 value,bytes32 salt) pure returns (bytes32)',
+    'function tokenURI(uint256 id) view returns (string)',
+    'function ownerOf(uint256 id) view returns (address)',
     `event Created(uint256 indexed id,address indexed seller,address indexed buyer,${RULES} rules)`,
   ];
   const txUrl = h => 'https://hashscan.io/testnet/transaction/' + h;
 
   const commitment = (e, value, salt) => e.solidityPackedKeccak256(['uint256', 'bytes32'], [value, salt]);
-  // demo stand-in address for a rival agent (no key behind it)
+  // demo stand-in address for a rival agent or the rival side (no key behind it)
   const agentAddress = (e, id) => e.getAddress(e.dataSlice(e.id('arena-agent:' + id), 12));
+  const contract = (e, runner) => new e.Contract(ADDRESS, ABI, runner);
+  const envelope = (e, value) => ({ value, salt: e.hexlify(e.randomBytes(32)) });
 
-  // create a negotiation with the solver's public rules, then seal the user's value
-  async function seal(e, signer, { role, value, rules, rivalId }) {
-    const c = new e.Contract(ADDRESS, ABI, signer), me = await signer.getAddress(), rival = agentAddress(e, rivalId);
-    const [seller, buyer] = role === 'sell' ? [me, rival] : [rival, me];
-    const create = await c.create(seller, buyer, [rules.rounds, rules.minPrice, rules.maxPrice, rules.step]);
-    const log = (await create.wait()).logs.map(l => { try { return c.interface.parseLog(l); } catch { return null; } }).find(l => l?.name === 'Created');
-    const id = log.args.id, salt = e.hexlify(e.randomBytes(32)), hash = commitment(e, value, salt);
-    try { root.localStorage?.setItem('arena:seal:' + id, JSON.stringify({ value, salt })); } catch {}
-    const commit = await c.commit(id, hash);
-    await commit.wait();
-    return { id: id.toString(), salt, commitment: hash, createTx: create.hash, commitTx: commit.hash };
+  // one tx: public rules + the user's sealed value + the rival side's sealed value (referee seals for the stand-in)
+  async function open(e, signer, { role, value, rivalValue, rules }) {
+    const c = contract(e, signer), me = await signer.getAddress(), rival = agentAddress(e, 'rival-side');
+    const mine = envelope(e, value), theirs = envelope(e, rivalValue), sell = role === 'sell';
+    const [s, b] = sell ? [mine, theirs] : [theirs, mine];
+    const tx = await c.open(sell ? me : rival, sell ? rival : me, [rules.rounds, rules.minPrice, rules.maxPrice, rules.step],
+      commitment(e, s.value, s.salt), commitment(e, b.value, b.salt));
+    const id = (await tx.wait()).logs.map(l => { try { return c.interface.parseLog(l); } catch { return null; } }).find(l => l?.name === 'Created').args.id.toString();
+    try { root.localStorage?.setItem('arena:seal:' + id, JSON.stringify({ mine, theirs })); } catch {}
+    return { id, openTx: tx.hash, mine };
+  }
+
+  // one tx after bidding: bid log + outcome + grades (+ contract NFT on a deal)
+  async function settle(e, signer, { id, deal, price, grades, bids }) {
+    const g = x => e.hexlify(e.toUtf8Bytes(x));
+    const tx = await contract(e, signer).settle(id, deal, deal ? price : 0, g(grades.seller), g(grades.buyer),
+      bids.map(b => [b.round, agentAddress(e, b.who), b.price]));
+    await tx.wait();
+    return tx.hash;
+  }
+
+  async function reveal(e, signer, { id, value, salt }) {
+    const tx = await contract(e, signer).reveal(id, value, salt);
+    await tx.wait();
+    return tx.hash;
   }
 
   const loadEthers = () => root.ethers ? Promise.resolve(root.ethers) : new Promise((ok, no) => {
@@ -53,8 +72,8 @@
     return signer.getAddress();
   }
 
-  const api = { ADDRESS, ABI, NET, txUrl, commitment, agentAddress, seal, connect,
-    get connected() { return !!signer; }, sealMine: o => seal(root.ethers, signer, o) };
+  const api = { ADDRESS, ABI, NET, txUrl, commitment, agentAddress, open, settle, reveal, connect,
+    get connected() { return !!signer; }, mine: (fn, o) => api[fn](root.ethers, signer, o) };
   if (typeof module === 'object' && module.exports) module.exports = api;
   else root.Chain = api;
 })(this);
