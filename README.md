@@ -10,6 +10,8 @@ A cartoon auction arena where user-delegated AI agents negotiate and bid under g
 
 You pick a champ, an item and your prices (dream price and walk-away line). A solver turns everyone's private values into public rules. Then AI agents negotiate for their owners round by round: each rival agent and your champ ask an OpenAI model for the next offer and a one-line reason, the server enforces each owner's spending range in code, and every agent signs its own bids on Hedera testnet from its own account. Buyer bids lock real HBAR in escrow; the contract pays the seller, refunds the rest, mints a contract NFT and stores the grades. Every decision is also published to a Hedera Consensus Service topic, so anyone can audit what each agent decided and why.
 
+**Two modes.** **ARENA**: you brief one agent and it negotiates against rival agents the exchange matches for you. **DUEL**: two real people share one device. Party A (seller) picks the item and sets a dream price and walk-away floor; a hand-over screen hides A's numbers; Party B (buyer) picks a champ and sets a dream price and maximum. The solver builds the rules and hidden benchmark from both real briefs, each agent seals its owner's envelope from its own account, and the two agents negotiate live. Either side can accept the other's latest price, and code blocks any accept outside that owner's range. Neither side's numbers appear again until the envelopes are opened on the contract screen.
+
 ## How to run it
 
 Offline (no server, no keys): open `index.html` in a browser. The rivals are scripted and nothing touches a chain.

@@ -197,6 +197,9 @@ button:focus-visible,input:focus-visible{outline:3px solid var(--gold);outline-o
 .tile svg{width:100%;max-width:54px;height:auto;display:block}
 .tile small{font:500 11px var(--body);color:var(--dim);letter-spacing:0}
 .tile:active{transform:translateY(3px);box-shadow:0 1px 0 #1a2247}
+.tile:disabled{opacity:.35;cursor:not-allowed}
+.party{font:400 15px var(--display);letter-spacing:.06em;text-align:center;padding:6px;border-radius:12px;background:#7d5fe0;color:#fff}.party.b{background:#2f9e6c}
+.hand{text-align:center;font:500 15px/1.4 var(--body);color:var(--cream)}.hand b{display:block;font:400 48px var(--display)}
 .tile[aria-pressed="true"]{border-color:var(--gold);background:#3d4b8c;transform:translateY(-2px)}
 .tile[aria-pressed="true"] small{color:var(--gold)}
 .tile.big{font-size:22px;padding:12px 4px;flex-direction:row;justify-content:center;gap:8px}
@@ -316,25 +319,35 @@ input[type=range]::-moz-range-thumb{width:24px;height:24px;border-radius:50%;bac
   </div>
 
   <section class="deck" id="st1">
+    <p class="party" hidden></p>
+    <div class="step" id="modeStep"><h2>HOW DO YOU PLAY?</h2><div class="row" id="modeRow"></div></div>
     <div class="step"><h2><i>1</i>PICK YOUR CHAMP</h2><div class="row" style="--n:5" id="champRow"></div></div>
     <button class="cta" data-to="st2">TAKE THE STAGE!</button>
   </section>
   <section class="deck" id="st2" hidden>
+    <p class="party" hidden></p>
     <div class="step"><h2><i>2</i>PICK THE ARENA</h2><div class="row" style="--n:3" id="sceneRow"></div></div>
     <div class="nav"><button class="cta alt" data-to="st1">BACK</button><button class="cta" data-to="st3">NEXT</button></div>
   </section>
   <section class="deck" id="st3" hidden>
-    <div class="step"><h2><i>3</i>I WANT TO</h2><div class="row" id="roleRow"></div></div>
+    <p class="party" hidden></p>
+    <div class="step" id="roleStep"><h2><i>3</i>I WANT TO</h2><div class="row" id="roleRow"></div></div>
     <div class="step"><h2>THE LOOT</h2><div class="row" style="--n:5" id="lootRow"></div></div>
     <div class="nav"><button class="cta alt" data-to="st2">BACK</button><button class="cta" data-to="st4">NEXT</button></div>
   </section>
   <section class="deck" id="st4" hidden>
+    <p class="party" hidden></p>
     <div class="step"><h2><i>4</i>MY PRICES</h2>
       <label class="price"><span>★ DREAM PRICE</span><output id="goalOut"></output><input type="range" id="goal"></label>
       <label class="price walk"><span>✋ WALK-AWAY LINE</span><output id="floorOut"></output><input type="range" id="floor"></label>
     </div>
     <div class="step"><h2>MY PLAY</h2><div class="row" style="--n:3" id="objRow"></div></div>
     <div class="nav"><button class="cta alt" data-to="st3">BACK</button><button class="cta go" id="send" style="font-size:19px">TOSS TO THE REF!</button></div>
+  </section>
+  <section class="deck" id="hand" hidden>
+    <p class="party b">PARTY B · BUYER</p>
+    <div class="hand"><b>🔒</b>Party A’s numbers are sealed and hidden.<br><strong>Pass the device to Party B.</strong><br>Party B picks a champ and sets what they will pay.</div>
+    <button class="cta" id="toB">I’M PARTY B</button>
   </section>
   <section class="deck" id="rulesP" hidden>
     <div class="step match"><h3 id="mStat"></h3><div class="row" style="--n:4" id="mList"></div></div>
@@ -449,7 +462,9 @@ const OBJ={profit:{name:'MAX CASH',alt:'MAX SAVINGS',svg:ic('<circle cx="18" cy=
   fast:{name:'FAST DEAL',svg:ic('<path d="M28 3L10 27h11l-3 18 20-26H26z" fill="#ffc83d" stroke="#a86a10" stroke-width="2.5" stroke-linejoin="round"/>')},
   safe:{name:'PLAY SAFE',svg:ic('<path d="M24 4l17 6v12q0 15-17 22Q7 37 7 22V10z" fill="#58d6a0" stroke="#2f9e6c" stroke-width="3"/><path d="M16 23l6 6 11-12" stroke="#fff" stroke-width="5" fill="none" stroke-linecap="round" stroke-linejoin="round"/>')}};
 const SCENE={tent:{name:'BIG TOP'},sky:{name:'CLOUD GARDEN'},neon:{name:'NEON GRID'}};
-const S={role:'sell',item:'cam',me:'nuo',obj:'profit',scene:'tent',goal:0,floor:0};
+const S={role:'sell',item:'cam',me:'nuo',obj:'profit',scene:'tent',goal:0,floor:0,mode:'arena',party:null};
+const MODE={arena:{name:'ARENA',sub:'You vs matched agents',em:'🏟️'},duel:{name:'DUEL',sub:'Two people, two agents',em:'🤝'}};
+let partyA=null; // DUEL: Party A's sealed brief while Party B fills theirs
 function tiles(row,key,map,html,big){
   $(row).innerHTML=Object.entries(map).map(([k,v])=>`<button type="button" class="tile${big?' big':''}" data-k="${k}" aria-pressed="${S[key]===k}">${html(k,v)}</button>`).join('');
   $(row).onclick=e=>{const b=e.target.closest('.tile');if(!b||busy)return;S[key]=b.dataset.k;
@@ -462,12 +477,26 @@ function prices(resetVals){
   $('#goal').value=S.goal;$('#floor').value=S.floor;$('#goalOut').textContent=cash(S.goal);$('#floorOut').textContent=cash(S.floor);
 }
 const objTiles=()=>tiles('#objRow','obj',OBJ,(k,v)=>v.svg+(S.role==='buy'&&v.alt||v.name));
+// DUEL: Party A sells, Party B buys; each side only ever sees its own numbers
+function partyUI(){
+  const duel=S.mode==='duel',B=S.party==='B';
+  document.querySelectorAll('.deck:not(#hand) .party').forEach(p=>{p.hidden=!duel;p.textContent=B?'PARTY B · BUYER':'PARTY A · SELLER';p.classList.toggle('b',B)});
+  $('#modeStep').hidden=B;$('#roleStep').hidden=duel;
+  $('#champRow').querySelectorAll('.tile').forEach(t=>t.disabled=B&&t.dataset.k===partyA?.me);
+}
+const champTiles=()=>tiles('#champRow','me',Object.fromEntries(AGENTS.map(a=>[a,CHARS[a]])),(k,v)=>svg(k)+v.name+`<small>${v.type}</small>`);
+function handOver(){
+  partyA={me:S.me,goal:S.goal,floor:S.floor,obj:S.obj};S.party='B';S.role='buy';S.me=AGENTS.find(a=>a!==partyA.me);
+  champTiles();objTiles();prices(true);seat();lobby();partyUI();stage.classList.add('in-lobby');show('hand');
+}
+function resetDuel(){if(S.mode!=='duel')return;partyA=null;S.party=null;S.role='sell';champTiles();objTiles();prices(true);partyUI()}
 const showLoot=()=>$('#lootfx').innerHTML=LOOT[S.item].svg;
 function lobby(){const c=CHARS[S.me],e=$('#lobChamp');e.innerHTML=svg(S.me,'happy');$('#lobName').textContent=c.name.toUpperCase();$('#lobType').textContent=c.type.toUpperCase();$('#lobDesc').textContent=c.desc;
   e.classList.remove('hop');void e.offsetWidth;e.classList.add('hop')}
 function onPick(key){
   if(key==='me'){seat();lobby()}
   if(key==='scene')stage.className=stage.className.replace(/sc-\w+/,'sc-'+S.scene);
+  if(key==='mode'){if(S.mode==='duel'&&S.role!=='sell'){S.role='sell';objTiles();prices(true)}partyUI()}
   if(key==='role')objTiles();
   if(key==='role'||key==='item'){prices(true);showLoot();anim('host','hop')}
 }
@@ -511,7 +540,7 @@ if(location.protocol.startsWith('http'))api('health').then(h=>{srv=h;const m=$('
 (function init(){
   mood('host','idle');
   AGENTS.forEach((id,i)=>world.insertAdjacentHTML('beforeend',`<div class="char agent" id="c-${id}" style="--d:${i}"></div>`));
-  tiles('#champRow','me',Object.fromEntries(AGENTS.map(a=>[a,CHARS[a]])),(k,v)=>svg(k)+v.name+`<small>${v.type}</small>`);
+  champTiles();tiles('#modeRow','mode',MODE,(k,v)=>`<span style="font-size:30px;line-height:1.2">${v.em}</span>${v.name}<small>${v.sub}</small>`);
   tiles('#sceneRow','scene',SCENE,(k,v)=>`<span class="sw sw-${k}"></span>${v.name}`);
   tiles('#roleRow','role',ROLE,(k,v)=>v.svg+v.name,1);
   tiles('#lootRow','item',LOOT,(k,v)=>v.svg+v.name);
@@ -529,16 +558,17 @@ const L={
 window.ArenaAI={
   // the exchange: returns the other users' agents matched to this order, 1 or more: [{id, owner}]
   async findMatch(b){
+    if(b.duel)return [{id:b.duel.b.me,owner:'PARTY B'}];
     const pool=AGENTS.filter(a=>a!==b.me).sort(()=>Math.random()-.5),names=['@luna','@kai_07','@mr.fox','@zora','@pixel','@bidbot'].sort(()=>Math.random()-.5);
     return pool.slice(0,1+(Math.random()*4|0)).map((id,i)=>({id,owner:names[i]}));
   },
   // public rules from the solver; benchmark stays hidden and only feeds the judge
   async generateRules(b,matched){
-    const sell=b.role==='sell',lims=Object.fromEntries(matched.map(m=>[m.id,sell?rnd(b.floor*.92,b.goal*1.12):rnd(b.goal*.9,b.floor*1.06)]));
+    const sell=b.role==='sell',d=b.duel?.b,lims=d?{[d.me]:d.cap}:Object.fromEntries(matched.map(m=>[m.id,sell?rnd(b.floor*.92,b.goal*1.12):rnd(b.goal*.9,b.floor*1.06)]));
     const top=(sell?Math.max:Math.min)(...Object.values(lims)),me=sell?{value:b.goal,floor:b.floor}:{value:b.goal,cap:b.floor};
-    const {rules:s,benchmark}=Solver.solve(sell?{seller:me,buyer:{value:top,cap:top}}:{seller:{value:top,floor:top},buyer:me});
+    const {rules:s,benchmark}=Solver.solve(sell?{seller:me,buyer:d?{value:d.goal,cap:d.cap}:{value:top,cap:top}}:{seller:{value:top,floor:top},buyer:me});
     const game={profit:sell?'Going-up auction':'Price-drop duel',fast:'Speed haggle',safe:'Secret bids, then showdown'}[b.obj];
-    return {game,first:matched.length>1?pick(['Rivals bid first','Gavelton draws a name','Shyest bidder goes first']):'Rival makes the first offer',rounds:s.rounds,
+    return {duel:!!d,game,first:d?'Party B makes the first offer':matched.length>1?pick(['Rivals bid first','Gavelton draws a name','Shyest bidder goes first']):'Rival makes the first offer',rounds:s.rounds,
       rotate:matched.length>1&&Math.random()<.5,step:Math.max(10,r10(s.step)),minPrice:s.minPrice,maxPrice:s.maxPrice,fail:'No deal if the walk-away line is never reached',lims,benchmark};
   },
   async playRound({brief:b,rules:r,round:n,me,rivals,best,memo}){
@@ -568,14 +598,14 @@ ArenaAI.playRound=async function(a){
   const {brief:b,rules:r,round,me,rivals,best,memo}=a;memo.history??=[];
   try{
     const ev=await api('round',{key:onchain?.key,brief:b,rules:{...r,benchmark:undefined},round,me,rivals,best,history:memo.history,
-      agents:Object.fromEntries([me,...rivals].map(id=>[id,{name:CHARS[id].name,style:CHARS[id].style}]))});
+      agents:Object.fromEntries([me,...rivals].map(id=>[id,{name:CHARS[id].name,style:CHARS[id].style,...(b.duel&&id!==me&&{goal:b.duel.b.goal})}]))});
     memo.history.push(...ev.map(e=>({round,who:e.who,type:e.type,price:e.price??e.ask})));
     return ev.map(e=>e.type==='offer'?{...e,say:`${e.reason} <b>${cash(e.price)}</b>`}:e);
   }catch{return localRound(a)}
 };
 
 /* ---------- flow ---------- */
-const PANELS=['st1','st2','st3','st4','rulesP','live'];
+const PANELS=['st1','st2','st3','st4','hand','rulesP','live'];
 const show=id=>PANELS.forEach(p=>$('#'+p).hidden=p!==id);
 const toStage=()=>stage.scrollIntoView({behavior:'smooth',block:'start'});
 const MOVE={hard:['HMPH!','#5f7fa8','mad'],soft:['PLEASE?','#ff8fb0','hop'],bluff:['BIG TALK!','#ff9a3c','puff'],echo:['ME TOO!','#3fb57d','hop'],snipe:['ZAP!','#7d5fe0','dash']};
@@ -585,7 +615,7 @@ function clearStage(){
   world.style.setProperty('--ry','0deg');world.style.setProperty('--dz','0cqw');
 }
 document.querySelectorAll('[data-to]').forEach(b=>b.onclick=()=>{
-  if(busy)return;const to=b.dataset.to,was=stage.classList.contains('in-lobby');
+  if(busy)return;let to=b.dataset.to;if(S.party==='B')to={st2:'st4',st3:'st1'}[to]||to;const was=stage.classList.contains('in-lobby');
   stage.classList.toggle('in-lobby',to==='st1');show(to);
   if(to==='st1'){hush();lobby()}
   else if(was){toStage();setTimeout(()=>{anim(S.me,'hop');mood('host','happy');anim('host','hop');say('host',`Welcome, ${CHARS[S.me].name}!`)},700)}
@@ -605,12 +635,16 @@ async function stepUp(r,txt){
 }
 $('#spd').onclick=()=>{speed=speed===1?2.2:1;$('#spd').textContent=speed===1?'SPEED ×1':'SPEED ×2'};
 $('#back').onclick=()=>{if(!busy){clearStage();show('st3')}};
-$('#again').onclick=()=>{clearStage();stage.classList.add('in-lobby');lobby();show('st1')};
+$('#toB').onclick=()=>{show('st1');lobby()};
+$('#again').onclick=()=>{resetDuel();clearStage();stage.classList.add('in-lobby');lobby();show('st1')};
 $('#seeC').onclick=()=>{$('#veil').innerHTML=contract;$('#veil').hidden=false;renderChain();renderBox();$('#closeC').onclick=()=>$('#veil').hidden=true};
 
 // toss the order to the referee, then let the exchange find rivals
 $('#send').onclick=async()=>{
-  if(busy)return;busy=true;brief={...S,item:LOOT[S.item].name};rules=null;clearStage();toStage();
+  if(busy)return;if(S.mode==='duel'&&S.party!=='B')return handOver();
+  busy=true;
+  if(S.party==='B'){const b={me:S.me,goal:S.goal,cap:S.floor,obj:S.obj};Object.assign(S,partyA,{role:'sell',party:null});brief={...S,item:LOOT[S.item].name,duel:{b}};prices();partyUI()}
+  else brief={...S,item:LOOT[S.item].name};rules=null;clearStage();toStage();
   $('#mStat').textContent='CALLING THE EXCHANGE…';$('#mList').innerHTML='';$('#rules').hidden=$('#start').hidden=$('#back').hidden=true;show('rulesP');
   mood(brief.me,'happy');anim(brief.me,'hop');say(brief.me,'Here’s my order, ref!');
   await sleep(700);await fling('','envfx','me','ref',700);sparks('ref');mood('host','happy');anim('host','hop');say('host','Got it! Finding you a match…');
@@ -627,7 +661,7 @@ $('#send').onclick=async()=>{
   mood('host','talk');anim('host','hop');say('host',`${rules.game}! ${rules.rounds} rounds!`);await fling('','envfx card','ref','out',700);
   $('#rules').innerHTML=`<h3>TONIGHT’S RULES</h3><div><b>GAME</b>${rules.game}</div><div><b>FIRST MOVE</b>${rules.first}</div><div><b>ROUNDS</b>${rules.rounds} rounds max</div>
     <div><b>AFTER A “NO”</b>${rules.rotate?'Next rival leads the new round':'Same order, new offers'}</div><div><b>MIN STEP</b>${cash(rules.step)}</div>${rules.minPrice!=null?`<div><b>PRICE RANGE</b>${cash(rules.minPrice)} – ${cash(rules.maxPrice)}</div>`:''}<div><b>NO DEAL</b>${rules.fail}</div>`;
-  $('#rules').hidden=$('#start').hidden=$('#back').hidden=false;mood('host','idle');busy=false;
+  $('#rules').hidden=$('#start').hidden=$('#back').hidden=false;if(brief.duel)$('#back').hidden=true;mood('host','idle');busy=false;
   onchain=null;box=null;
   if(srv.chain&&rules.minPrice!=null&&rules.lims){
     const o=onchain={};$('#rules').insertAdjacentHTML('beforeend','<div><b>ON-CHAIN</b><span id="seal"></span></div>');renderChain();
@@ -642,7 +676,7 @@ $('#start').onclick=async()=>{
   fx(`<div class="l">${svg(me,'happy')}</div><b>VS</b><div class="r" style="--n:${ids.length>1?2:1}">${ids.map(r=>svg(r,'angry')).join('')}</div><p>${I.name} ${sell?'sells':'buys'} one ${loot.name}!</p>`,'vs');
   await sleep(1500);
   stage.classList.add('live');$('#pMe').hidden=$('#rnd').hidden=false;
-  $('#meName').textContent=I.name;$('#meRole').textContent=`YOU · ${sell?'SELLER':'BUYER'}`;meter(null);pips(0,rules.rounds);
+  $('#meName').textContent=I.name;$('#meRole').textContent=`${brief.duel?'PARTY A':'YOU'} · ${sell?'SELLER':'BUYER'}`;$('#meter').hidden=!!brief.duel;meter(null);pips(0,rules.rounds);
   plate(`THE ${side()}S`,`${ids.length} RIVAL${ids.length>1?'S':''}`,'Warming up…');
   await sleep(400);mood(me,'back');
   while(n<rules.rounds&&!end){
@@ -667,7 +701,7 @@ $('#start').onclick=async()=>{
         const a=ids.find(x=>el(x).classList.contains('act'));if(a){mood(a,'shock');anim(a,'recoil')}
         log(ev.action?`${nm} ${ev.action==='pass'?'HOLDS':'COUNTERS '+cash(ev.ask)} vs ${cash(best.price)}<i>“${ev.reason}” · ${ev.source}</i>`:`${nm} says NO to ${cash(best.price)}`);await sleep(950);mood(me,'back');
       }else{
-        end=ev;const ok=ev.type==='accept';if(ok&&ev.action)log(`✅ ${nm} ACCEPTED ${cash(best.price)}<i>“${ev.reason}” · ${ev.source}</i>`).classList.add('acc');if(!ok)log(`${nm} walks away${ev.source&&ev.reason?`<i>“${ev.reason}”</i>`:''}`);mood(me,ok?'happy':'angry');anim(me,ok?'hop':'mad');say(me,ev.say);burst(ok?(ev.action?'ACCEPTED!':'DEAL!'):'BYE!','meb',ok?'#3fb57d':'#8a93b8');await sleep(1300);
+        end=ev;const ok=ev.type==='accept';if(ok&&ev.who!==me)best={who:ev.who,price:ev.price};if(ok&&ev.action)log(`✅ ${nm} ACCEPTED ${cash(best.price)}<i>“${ev.reason}” · ${ev.source}</i>`).classList.add('acc');if(!ok)log(`${nm} walks away${ev.source&&ev.reason?`<i>“${ev.reason}”</i>`:''}`);mood(ev.who,ok?'happy':'angry');anim(ev.who,ok?'hop':'mad');say(ev.who,ev.say);burst(ok?(ev.action?'ACCEPTED!':'DEAL!'):'BYE!',ev.who===me?'meb':'riv',ok?'#3fb57d':'#8a93b8');await sleep(1300);
       }
     }
     ids.forEach(r=>mood(r,'idle'));
@@ -676,6 +710,7 @@ $('#start').onclick=async()=>{
   const G=rules.benchmark!==undefined&&Judge.grade(rules.benchmark,{price:end.type==='accept'?best.price:null}),my=G&&G[sell?'seller':'buyer'],their=G&&G[sell?'buyer':'seller'];
   const grades=who=>G?`<div class="grades"><small>AGENT GRADES</small><span><i class="g${my}">${my}</i>${I.name}</span><span><i class="g${their}">${their}</i>${who}</span></div>`:'';
   if(G)log(`GRADES: ${I.name} ${my} · rival ${their}`,1);
+  const D=brief.duel?.b,opened=D?`<li>Envelopes opened · Party A: dream ${cash(brief.goal)}, walk-away ${cash(brief.floor)}</li><li>Party B: dream ${cash(D.goal)}, max ${cash(D.cap)}</li>`:'';
   if(end.type==='accept'){
     const W=CHARS[best.who];await stepUp(R[best.who],'SHAKES ON '+cash(best.price));
     $('#host').classList.add('bang');mood('host','happy');say('host','Going… going…');await sleep(950);$('#host').classList.remove('bang');
@@ -686,12 +721,12 @@ $('#start').onclick=async()=>{
     setTimeout(()=>hud.querySelectorAll('.cf').forEach(c=>c.remove()),3400);
     const [pay,get]=sell?['riv','me']:['me','riv'];await sleep(700);
     fling('$','coinfx',pay,get,700);setTimeout(()=>fling('$','coinfx',pay,get,700),160);await fling(loot.svg,'lootfly','mid',pay,900);sparks(pay);
-    const dg=(best.price-brief.goal)*(sell?1:-1),df=(best.price-brief.floor)*(sell?1:-1),[a,b]=sell?[me,best.who]:[best.who,me],tag=id=>id===me?'YOU':R[id].owner;
+    const dg=(best.price-brief.goal)*(sell?1:-1),df=(best.price-brief.floor)*(sell?1:-1),[a,b]=sell?[me,best.who]:[best.who,me],tag=id=>id===me?(D?'PARTY A':'YOU'):R[id].owner;
     log(`SOLD: ${I.name} & ${W.name}, ${cash(best.price)}`,1);await sleep(1300);
     contract=`<div class="paper"><span class="rib">OFFICIAL &amp; VERY SERIOUS</span><h3>DEAL CONTRACT</h3>
       <div class="duo"><figure>${svg(a,'happy')}<figcaption><small>SELLER · ${tag(a)}</small>${CHARS[a].name}</figcaption></figure><b>&amp;</b><figure>${svg(b,'happy')}<figcaption><small>BUYER · ${tag(b)}</small>${CHARS[b].name}</figcaption></figure></div>
       <div class="loot">${loot.svg}One ${loot.name}</div><div class="coinrow"><div class="coin">${cash(best.price)}</div><div class="seal">SEALED!</div></div>
-      <ul class="terms"><li>Shaken on in round ${n} of ${rules.rounds}</li><li>${dg>=0?`${cash(dg)} better than your dream price!`:`${cash(-dg)} shy of your dream price`}</li><li>${cash(df)} clear of your walk-away line</li><li>No take-backs. Pinky promise.</li></ul>${grades(W.name)}
+      <ul class="terms"><li>Shaken on in round ${n} of ${rules.rounds}</li>${D?opened:`<li>${dg>=0?`${cash(dg)} better than your dream price!`:`${cash(-dg)} shy of your dream price`}</li><li>${cash(df)} clear of your walk-away line</li>`}<li>No take-backs. Pinky promise.</li></ul>${grades(W.name)}
       <div class="sigs"><span><small>SELLER</small>${CHARS[a].name}</span><span><small>BUYER</small>${CHARS[b].name}</span></div>
       ${onchain?'<div class="onchain" id="onchain"></div>':''}
       <div class="moment" id="moment"><small>MOMENT BOX OFFICE · MOCK ORACLE</small><p>Ticket money follows this deal: the seller gets ${cash(best.price)} first, the buyer gets the rest.</p>
@@ -701,9 +736,9 @@ $('#start').onclick=async()=>{
   }else{
     mood('host','shock');say('host','No sale tonight, folks!');burst('NO SALE','mid','#8a93b8',-6,1);ids.forEach(r=>mood(r,'shock'));log('NO DEAL',1);await sleep(1600);
     contract=`<div class="paper void"><span class="rib">RIPPED UP</span><h3>NO DEAL</h3>
-      <div class="duo"><figure>${svg(me,'angry')}<figcaption><small>YOUR CHAMP</small>${I.name}</figcaption></figure><b>✗</b><figure>${svg(best?.who??'host','shock')}<figcaption><small>BEST OFFER</small>${best?CHARS[best.who].name:'Nobody'}</figcaption></figure></div>
+      <div class="duo"><figure>${svg(me,'angry')}<figcaption><small>${D?'PARTY A':'YOUR CHAMP'}</small>${I.name}</figcaption></figure><b>✗</b><figure>${svg(best?.who??'host','shock')}<figcaption><small>BEST OFFER</small>${best?CHARS[best.who].name:'Nobody'}</figcaption></figure></div>
       <div class="loot">${loot.svg}One ${loot.name}</div><div class="coinrow"><div class="coin">${best?cash(best.price):'$0'}</div><div class="seal">VOID</div></div>
-      <ul class="terms"><li>Best offer never reached your line of ${cash(brief.floor)}</li><li>${I.name} walked away after ${n} rounds</li><li>Your walk-away line stayed safe</li></ul>${grades(best?CHARS[best.who].name:'Rivals')}
+      <ul class="terms">${D?`<li>No deal after ${n} rounds</li>${opened}`:`<li>Best offer never reached your line of ${cash(brief.floor)}</li><li>${I.name} walked away after ${n} rounds</li><li>Your walk-away line stayed safe</li>`}</ul>${grades(best?CHARS[best.who].name:'Rivals')}
       ${onchain?'<div class="onchain" id="onchain"></div>':''}<button class="cta" id="closeC">OH WELL</button></div>`;
   }
   const o=onchain,deal=end.type==='accept';

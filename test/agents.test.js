@@ -92,3 +92,34 @@ test('OpenAI provider sends a strict JSON schema and reads the output_text', asy
     global.fetch = real;
   }
 });
+
+// DUEL: two real parties, each with its own agent; the page feeds history back each round
+async function runDuel(model) {
+  const duelRules = { rounds: 5, step: 10, minPrice: 100, maxPrice: 500, lims: { b: 320 }, duel: true };
+  const history = [], rounds = [];
+  let best = null;
+  for (let round = 1; round <= 5; round++) {
+    const ev = await playRound({ brief, rules: duelRules, round, me: 'me', rivals: ['b'], best, history, agents: { b: { goal: 250 } } }, model);
+    rounds.push(ev);
+    for (const e of ev) { if (e.type === 'offer') best = { who: e.who, price: e.price }; history.push({ round, who: e.who, type: e.type, price: e.price ?? e.ask }); }
+    if (ev.some(e => e.type === 'accept' || e.type === 'walk')) break;
+  }
+  return rounds;
+}
+
+test('duel: the buyer agent accepts the seller agent\'s ask once it is inside its cap', async () => {
+  const rounds = await runDuel(stub(c => c.toward === 'up'
+    ? (c.champ.best != null && c.champ.best <= 300 ? { action: 'accept', price: 0, reason: 'deal' } : { action: 'counter', price: 200 + 30 * c.round, reason: 'up' })
+    : { action: 'counter', price: 420 - 40 * c.round, reason: 'down' }));
+  const end = rounds.at(-1).at(-1);
+  assert.deepStrictEqual([rounds.length, end.who, end.type, end.price], [4, 'b', 'accept', 300]);
+  assert.deepStrictEqual(rounds[0].map(e => [e.type, e.price ?? e.ask]), [['offer', 230], ['reject', 380]]);
+});
+
+test('duel: a buyer accept above its cap is blocked and turned into a bid at the cap', async () => {
+  const rounds = await runDuel(stub(c => c.toward === 'up' ? { action: 'accept', price: 999, reason: 'yes!' } : { action: 'counter', price: 380, reason: 'firm' }));
+  assert.deepStrictEqual([rounds[0][0].type, rounds[0][0].price], ['offer', 320], 'no ask yet: held to its cap');
+  const b2 = rounds[1][0];
+  assert.deepStrictEqual([b2.type, b2.blocked, b2.guard, b2.asked], ['pass', 'accept', 'clamped', 380]);
+  assert.strictEqual(rounds.at(-1).at(-1).type, 'walk', 'seller never comes down to 320, so no deal');
+});

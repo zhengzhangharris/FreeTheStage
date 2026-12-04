@@ -114,20 +114,34 @@ async function playRound({ brief, rules, round, me, rivals, best, history = [], 
   const sell = brief.role === 'sell', last = round === rules.rounds, ev = [], nm = id => agents[id]?.name || id;
   const better = p => !best || (sell ? p > best.price : p < best.price);
   const order = rules.rotate ? rivals.map((_, i) => rivals[(i + round - 1) % rivals.length]) : rivals;
+  // DUEL (two parties): the other side is a full agent too. It may accept the seller's current ask, counter, or pass.
+  const duel = !!rules.duel, lastAsk = duel ? [...history].reverse().find(e => e.who === me && e.type !== 'offer' && e.price != null)?.price ?? null : null;
+  const range = id => { const lim = Math.round(rules.lims[id]); return sell ? [rules.minPrice, lim] : [lim, rules.maxPrice]; };
   // rivals decide at the same time (sealed within a round), then offers are applied in order
   const ds = await Promise.all(order.map(id => {
-    const a = agents[id] || {}, lim = Math.round(rules.lims[id]);
-    const [lo, hi] = sell ? [rules.minPrice, lim] : [lim, rules.maxPrice];
-    return decide(model, { nm, name: a.name || id, style: a.style, side: sell ? 'buyer' : 'seller', round, rules, history, best, lo, hi,
-      role: sell ? 'You want to buy as cheaply as possible but must beat the best offer by at least the minimum step to lead.' : 'You want to sell as high as possible but must undercut the best offer by at least the minimum step to lead.' },
-      { round, rounds: rules.rounds, lo, hi, toward: sell ? 'up' : 'down', style: a.style });
+    const a = agents[id] || {}, [lo, hi] = range(id);
+    const role = duel
+      ? `You represent Party B, a real person who wants to buy. ${lastAsk != null ? `The seller's current ask is ${money(lastAsk)}: "accept" buys at that price now.` : 'The seller has not named an ask yet, so do not accept yet.'} "counter" names your bid (it must beat your last bid). ${last ? 'This is the LAST round: if nobody accepts, there is no deal.' : 'Raise your bid over time only if needed.'}`
+      : sell ? 'You want to buy as cheaply as possible but must beat the best offer by at least the minimum step to lead.' : 'You want to sell as high as possible but must undercut the best offer by at least the minimum step to lead.';
+    return decide(model, { nm, champ: duel, name: a.name || id, style: a.style, side: sell ? 'buyer' : 'seller', round, rules, history, best, lo, hi, goal: a.goal, role },
+      { round, rounds: rules.rounds, lo, hi, toward: sell ? 'up' : 'down', style: a.style, ...(duel && { champ: { best: lastAsk } }) });
   }));
-  order.forEach((id, i) => {
-    const d = ds[i];
-    if (d.pass || !better(d.price)) return ev.push({ who: id, type: 'pass', say: d.pass ? d.reason : 'Outbid. I’ll sit this one out.', reason: d.reason, guard: d.guard, source: d.source, ...(!d.pass && { tried: d.price }) });
+  for (const [i, id] of order.entries()) {
+    const d = ds[i], [lo, hi] = range(id), base = { who: id, reason: d.reason, source: d.source, ...(duel && { action: d.action }) };
+    if (duel && d.action === 'accept' && lastAsk != null && lastAsk >= lo && lastAsk <= hi) {
+      ev.push({ ...base, type: 'accept', price: lastAsk, guard: 'ok', say: `ACCEPTED <b>${money(lastAsk)}</b> · ${d.reason}` });
+      return ev;
+    }
+    if (duel && d.action === 'accept') { // blocked: the ask is outside this owner's range (or there is no ask yet)
+      const g = guard(lastAsk ?? d.price, lo, hi);
+      Object.assign(d, { pass: false, price: g.price, guard: lastAsk != null ? 'clamped' : g.guard, asked: lastAsk ?? g.asked }, lastAsk != null && { blocked: 'accept' });
+    }
+    if (duel) d.pass = d.action === 'pass';
+    const extra = d.blocked ? { blocked: d.blocked } : {};
+    if (d.pass || !better(d.price)) { ev.push({ ...base, type: 'pass', say: d.pass ? d.reason : 'Outbid. I’ll sit this one out.', guard: d.guard, ...(d.blocked && { asked: d.asked }), ...extra, ...(!d.pass && { tried: d.price }) }); continue; }
     best = { who: id, price: d.price };
-    ev.push({ who: id, type: 'offer', price: d.price, say: d.reason, reason: d.reason, guard: d.guard, asked: d.asked, source: d.source });
-  });
+    ev.push({ ...base, type: 'offer', price: d.price, say: d.reason, guard: d.guard, asked: d.asked, ...extra });
+  }
   // the champ decides: accept the best offer, counter with an ask, or pass. Code blocks any accept outside the owner's range.
   if (!best) { if (last) ev.push({ who: me, type: 'walk', action: 'pass', say: 'Nobody showed up. I’m walking away.', reason: 'No offers at all.', source: 'rule' }); return ev; }
   const [lo, hi] = sell ? [brief.floor, rules.maxPrice] : [rules.minPrice, brief.floor];
