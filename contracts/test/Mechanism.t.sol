@@ -1,0 +1,75 @@
+// SPDX-License-Identifier: MIT
+pragma solidity ^0.8.20;
+
+import {Mechanism} from "../Mechanism.sol";
+
+interface Vm {
+    function prank(address) external;
+    function expectRevert(bytes calldata) external;
+}
+
+contract MechanismTest {
+    Vm constant vm = Vm(address(uint160(uint256(keccak256("hevm cheat code")))));
+    Mechanism m;
+    address seller = address(0x5e11);
+    address buyer = address(0xb0b);
+    bytes32 sSalt = keccak256("seller salt");
+    bytes32 bSalt = keccak256("buyer salt");
+    uint256 id;
+
+    function setUp() public {
+        m = new Mechanism();
+        id = m.create(seller, buyer, Mechanism.Rules(5, 100, 400, 20));
+        vm.prank(seller);
+        m.commit(id, keccak256(abi.encodePacked(uint256(150), sSalt)));
+        vm.prank(buyer);
+        m.commit(id, keccak256(abi.encodePacked(uint256(300), bSalt)));
+    }
+
+    function test_fullFlow() public {
+        m.settle(id, true, 220, "A", "B");
+        vm.prank(seller);
+        m.reveal(id, 150, sSalt);
+        vm.prank(buyer);
+        m.reveal(id, 300, bSalt);
+        Mechanism.Negotiation memory n = m.get(id);
+        require(n.settled && n.deal && n.price == 220 && n.sellerGrade == "A" && n.buyerGrade == "B", "outcome");
+        require(n.sellerRevealed && n.buyerRevealed && n.sellerValue == 150 && n.buyerValue == 300, "reveals");
+    }
+
+    function test_wrongRevealFails() public {
+        m.settle(id, false, 0, "C", "C");
+        vm.prank(seller);
+        vm.expectRevert(bytes("bad reveal"));
+        m.reveal(id, 151, sSalt);
+    }
+
+    function test_noRevealBeforeSettle() public {
+        vm.prank(seller);
+        vm.expectRevert(bytes("not settled"));
+        m.reveal(id, 150, sSalt);
+    }
+
+    function test_onlyRefereeSettles() public {
+        vm.prank(buyer);
+        vm.expectRevert(bytes("not referee"));
+        m.settle(id, true, 220, "A", "A");
+    }
+
+    function test_priceMustFollowRules() public {
+        vm.expectRevert(bytes("price out of range"));
+        m.settle(id, true, 500, "A", "A");
+    }
+
+    function test_cannotRecommit() public {
+        vm.prank(seller);
+        vm.expectRevert(bytes("committed"));
+        m.commit(id, bytes32(uint256(1)));
+    }
+
+    function test_outsiderCannotCommit() public {
+        uint256 id2 = m.create(seller, buyer, Mechanism.Rules(3, 0, 10, 1));
+        vm.expectRevert(bytes("not a party"));
+        m.commit(id2, bytes32(uint256(1)));
+    }
+}

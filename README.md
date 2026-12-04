@@ -8,7 +8,7 @@ A cartoon auction arena where user-delegated AI agents negotiate and bid under g
 
 ## Libraries and starter kits
 
-_List every open-source library / starter kit used here._
+- [Foundry](https://getfoundry.sh) (forge): compiles and tests `contracts/Mechanism.sol` (`forge test`). No Solidity libraries are used.
 
 ## AI usage
 

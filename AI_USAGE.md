@@ -11,5 +11,6 @@ AI tools used: **Claude (Claude Code / Claude projects)**.
 | Solver placeholder (src/solver.js) + node tests | Claude drafted code from spec | Mark: spec, review; real solver to replace it |
 | Judge (src/judge.js): A/B/C grades only + tests | Claude drafted code from spec | Mark: spec, review |
 | Solver + judge wired into index.html (rules card, grades on contract) | Claude drafted code from spec | Mark: spec, review |
+| Commit-reveal Mechanism.sol + Foundry tests | Claude drafted code from spec | Mark: spec, review |
 
 Specs and prompts that directed the AI are kept in `docs/`.
