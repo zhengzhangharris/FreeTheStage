@@ -28,4 +28,4 @@ const signer = id => (kits[id] ??= id === 'referee'
   ? kit(process.env.HEDERA_ACCOUNT_ID, process.env.HEDERA_PRIVATE_KEY)
   : kit(process.env[`AGENT_${id.toUpperCase()}_ACCOUNT_ID`], process.env[`AGENT_${id.toUpperCase()}_PRIVATE_KEY`]));
 
-module.exports = { kit, signer, txUrl };
+module.exports = { signer };

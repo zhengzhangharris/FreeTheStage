@@ -6,7 +6,6 @@
 (function (root) {
   const DELTA_BPS = 9000; // per-round discount δ = 0.9
   const ROUND_OPTIONS = [3, 4, 5, 6];
-  const OBJECTIVES = { seller: 'Max seller revenue', fair: 'Fairest deal' };
 
   // SPE price on the deal zone [floor, cap]. Alternating: the round-t proposer keeps all but what the responder would get
   // as next round's proposer, discounted (x_T = 1, x_t = 1 - δ·x_{t+1}). One-sided: the responder can never counter, so
@@ -59,7 +58,7 @@
   }
 
   const describe = p => p ? `${p.firstMover === 'seller' ? 'Seller' : 'Buyer'} opens · ${p.mode === 'alternating' ? 'Alternating offers' : `${p.firstMover === 'seller' ? 'Seller' : 'Buyer'} keeps proposing`} · ${p.rounds} rounds` : 'No deal possible';
-  const api = { solve, spePrice, candidates, describe, OBJECTIVES, DELTA_BPS, ROUND_OPTIONS };
+  const api = { solve, spePrice, candidates, describe, DELTA_BPS, ROUND_OPTIONS };
   if (typeof module === 'object' && module.exports) module.exports = api;
   else root.Solver = api;
 })(this);

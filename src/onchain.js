@@ -135,7 +135,7 @@ function chain() {
     benchmark: run.verified ? { price: run.bench.price, floor: run.bench.floor, cap: run.bench.cap, unit: '$10' } : null,
     contract: run.done && run.id != null ? `https://hashscan.io/testnet/contract/${ADDRESS}` : null, nft: run.nft || null });
 
-  return { ADDRESS, runs, open, bids, finish, settle, revenue, status, address: id => wallet(id).address };
+  return { ADDRESS, runs, open, bids, finish, settle, revenue, status };
 }
 
-module.exports = { chain, units };
+module.exports = { chain };

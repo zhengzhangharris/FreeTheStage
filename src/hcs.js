@@ -14,7 +14,7 @@ function decisionLog() {
     n: negotiation, r: round, agent: e.who, uaid: ids[e.who]?.uaid ?? null, act: e.type, ...(e.with && { with: e.with }), price: e.price ?? e.asked ?? null,
     why: (e.reason || '').slice(0, 120), guard: e.guard || null, asked: e.asked ?? null, ...(e.blocked && { blocked: e.blocked }), by: e.source || null,
   }, process.env[`AGENT_${String(e.who).toUpperCase()}_PRIVATE_KEY`] ? e.who : 'referee')));
-  return { topic, url: `https://hashscan.io/testnet/topic/${topic}`, submit, logRound, flush: () => queue };
+  return { topic, url: `https://hashscan.io/testnet/topic/${topic}`, submit, logRound };
 }
 
 module.exports = { decisionLog };

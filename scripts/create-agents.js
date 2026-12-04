@@ -1,6 +1,6 @@
 // Creates one Hedera testnet account per agent (ECDSA key made here, saved only to .env),
 // funded from the operator account in .env. Prints account IDs and EVM addresses only.
-const { Client, PrivateKey, AccountCreateTransaction, Hbar } = require('@hashgraph/sdk');
+const { Client, PrivateKey, AccountCreateTransaction, Hbar } = require('@hiero-ledger/sdk');
 const env = require('./env.js');
 
 const AGENTS = ['tie', 'nuo', 'gu', 'gen', 'ye'];

@@ -42,5 +42,6 @@ AI tools used: **Claude (Claude Code / Claude projects)**.
 | Contract NFT through Hedera Agent Kit: collection 0.0.11725480 created with create_non_fungible_token_tool; after settle the referee mints and transfers, the seller agent associates from its own account | Claude wired and tested it on testnet | Mark: asked for Agent Kit as the execution layer |
 | HCS-14 identities with @hashgraphonline/standards-sdk (createDidWithUaid, did:hedera via the Hiero DID registrar) for 5 agents + referee; UAIDs shown on champ/match cards and the details panel and carried in every HCS log message | Claude read the standards-sdk source, ran the registration on testnet and wired the page | Mark: asked for HCS-14 via standards-sdk |
 | Mechanism v6: removed the hand-written ERC-721 (each deal gets only the native HTS NFT), forge tests updated, redeployed to testnet; README lists only the current contract | Claude removed, tested and deployed | Mark: asked to delete legacy code |
+| Removed unused exports and helpers, dropped @hashgraph/sdk (setup scripts now use Agent Kit create_topic_tool and @hiero-ledger/sdk), fixed a stale comment | Claude checked each removal with grep and tests | Mark: asked to delete legacy code |
 
 Specs and prompts that directed the AI are kept in `docs/`.

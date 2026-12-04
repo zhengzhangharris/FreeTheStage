@@ -521,7 +521,7 @@ function seat(){AGENTS.forEach(id=>{const e=el(id);e.classList.remove('act','dim
 function pips(n,total){$('#pips').innerHTML=[...Array(total)].map((_,i)=>`<i class="${i<n?'on':''}"></i>`).join('')}
 
 let brief,rules,rivals=[],busy=false,contract='',onchain=null,box=null;
-const txUrl=h=>'https://hashscan.io/testnet/transaction/'+h,link=(u,t)=>`<a href="${u}" target="_blank" rel="noopener">${t}</a>`;
+const link=(u,t)=>`<a href="${u}" target="_blank" rel="noopener">${t}</a>`;
 // HCS-14 identities (src/agent-ids.js): a did:hedera whose DID document lives on an HCS topic, and the UAID wrapping it
 const IDS=globalThis.AgentIds||{},didUrl=id=>'https://hashscan.io/testnet/topic/'+IDS[id].topic;
 const idTag=id=>IDS[id]?`<a class="uid" href="${didUrl(id)}" target="_blank" rel="noopener" title="${IDS[id].uaid}">🪪 HCS-14 ID · ${IDS[id].account}</a>`:'';
@@ -587,7 +587,7 @@ if(location.protocol.startsWith('http'))api('health').then(h=>{srv=h;const m=$('
   stage.onpointermove=e=>{if(busy)return;const r=stage.getBoundingClientRect();world.style.setProperty('--ry',((e.clientX-r.left)/r.width-.5)*-14+'deg')};
 })();
 
-/* ---------- placeholder brain: swap these three functions for the real exchange and AI later ---------- */
+/* ---------- the exchange (mock matching of other users' agents) and the referee ---------- */
 const L={
   hard:[p=>`<b>${cash(p)}</b>. Not a penny more.`,p=>`<b>${cash(p)}</b>. Take it or leave it.`],
   soft:[p=>`Um… is <b>${cash(p)}</b> okay?`,p=>`Fine, fine! <b>${cash(p)}</b>!`],
