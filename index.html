@@ -265,11 +265,16 @@ input[type=range]::-moz-range-thumb{width:24px;height:24px;border-radius:50%;bac
 .gA{background:var(--mint)}.gB{background:var(--gold)}.gC{background:var(--coral)}
 .paper .cta{align-self:stretch;margin-top:4px;font-size:19px;padding:10px}
 /* desktop: stage on the left, controls in a side panel */
-@media (hover:hover){.tile:not([aria-pressed="true"]):hover{background:#38457f;border-color:var(--line)}.cta:hover{filter:brightness(1.08)}.cta:not(:active):hover{transform:translateY(-2px)}}
+.top{display:flex;flex-direction:column;align-items:center;gap:8px}
+.wallet{font:400 13px var(--display);padding:6px 14px;border-radius:99px;background:var(--panel2);color:var(--cream);border:2px solid var(--line);box-shadow:0 3px 0 #1a2247}
+.wallet.on{border-color:var(--mint);color:var(--mint)}
+.rcard a{color:#a8431e;font-weight:600}
+@media (hover:hover){.wallet:hover{border-color:var(--gold)}.tile:not([aria-pressed="true"]):hover{background:#38457f;border-color:var(--line)}.cta:hover{filter:brightness(1.08)}.cta:not(:active):hover{transform:translateY(-2px)}}
 @media (min-width:900px) and (orientation:landscape){
   body{padding-block:20px}
   .wrap{max-width:none;display:grid;grid-template-columns:auto minmax(360px,440px);justify-content:center;align-items:start;gap:16px 28px}
-  h1{grid-column:1/-1;font-size:42px}
+  .top{grid-column:1/-1;flex-direction:row;justify-content:center;gap:20px}
+  h1{font-size:42px}
   .stage{grid-area:2/1;width:min(calc((100vh - 130px)/1.08),calc(100vw - 560px),900px)}
   .deck{grid-area:2/2;padding:20px;gap:18px}
   .step h2{font-size:20px}
@@ -279,7 +284,7 @@ input[type=range]::-moz-range-thumb{width:24px;height:24px;border-radius:50%;bac
 </style>
 
 <div class="wrap">
-  <h1>AUCTION ARENA</h1>
+  <header class="top"><h1>AUCTION ARENA</h1><button class="wallet" id="wallet">🔗 CONNECT WALLET</button></header>
 
   <div class="stage sc-tent in-lobby" id="stage">
     <div class="shk"><div class="sway"><div class="world" id="world">
@@ -335,7 +340,7 @@ input[type=range]::-moz-range-thumb{width:24px;height:24px;border-radius:50%;bac
 </div>
 <div class="veil" id="veil" hidden></div>
 
-<script src="src/solver.js"></script><script src="src/judge.js"></script>
+<script src="src/solver.js"></script><script src="src/judge.js"></script><script src="src/chain.js"></script>
 <script>
 let speed=1;
 const $=s=>document.querySelector(s), sleep=ms=>new Promise(r=>setTimeout(r,ms/speed));
@@ -571,6 +576,12 @@ $('#send').onclick=async()=>{
   $('#rules').innerHTML=`<h3>TONIGHT’S RULES</h3><div><b>GAME</b>${rules.game}</div><div><b>FIRST MOVE</b>${rules.first}</div><div><b>ROUNDS</b>${rules.rounds} rounds max</div>
     <div><b>AFTER A “NO”</b>${rules.rotate?'Next rival leads the new round':'Same order, new offers'}</div><div><b>MIN STEP</b>${cash(rules.step)}</div>${rules.minPrice!=null?`<div><b>PRICE RANGE</b>${cash(rules.minPrice)} – ${cash(rules.maxPrice)}</div>`:''}<div><b>NO DEAL</b>${rules.fail}</div>`;
   $('#rules').hidden=$('#start').hidden=$('#back').hidden=false;mood('host','idle');busy=false;
+  if(Chain.connected&&rules.minPrice!=null){
+    $('#rules').insertAdjacentHTML('beforeend','<div><b>ON-CHAIN</b><span id="seal">Sealing on Hedera… check your wallet</span></div>');
+    Chain.sealMine({role:brief.role,value:brief.floor,rules,rivalId:found[0].id})
+      .then(r=>$('#seal').innerHTML=`Sealed on Hedera ✓ deal #${r.id} · <a href="${Chain.txUrl(r.createTx)}" target="_blank" rel="noopener">rules</a> · <a href="${Chain.txUrl(r.commitTx)}" target="_blank" rel="noopener">seal</a>`)
+      .catch(err=>$('#seal').textContent='Not sealed: '+(err.shortMessage||err.message));
+  }
 };
 
 $('#start').onclick=async()=>{
@@ -639,6 +650,9 @@ $('#start').onclick=async()=>{
   }
   $('#seeC').hidden=$('#again').hidden=false;$('#seeC').click();busy=false;
 };
+$('#wallet').onclick=async()=>{const w=$('#wallet');if(Chain.connected)return;w.textContent='CONNECTING…';
+  try{const a=await Chain.connect();w.textContent=`🟢 ${a.slice(0,6)}…${a.slice(-4)} · HEDERA`;w.classList.add('on')}
+  catch(err){w.textContent=(err.shortMessage||err.message).toUpperCase().slice(0,40);setTimeout(()=>w.textContent='🔗 CONNECT WALLET',2500)}};
 addEventListener('keydown',e=>{
   const v=$('#veil'),d=document.querySelector('.deck:not([hidden])');
   if(e.key==='Escape')(v.hidden?d?.querySelector('.cta.alt[data-to],#back:not([hidden])'):$('#closeC'))?.click();

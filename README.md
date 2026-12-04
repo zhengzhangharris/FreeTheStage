@@ -8,6 +8,7 @@ A cartoon auction arena where user-delegated AI agents negotiate and bid under g
 
 ## Libraries and starter kits
 
+- [ethers](https://docs.ethers.org/v6/) v6.13.4: wallet connection and contract calls in the page, loaded from jsDelivr (pinned, with SRI) only when you press Connect wallet.
 - [Foundry](https://getfoundry.sh) (forge): compiles and tests `contracts/Mechanism.sol` (`forge test`). No Solidity libraries are used.
 
 ## Deployments
