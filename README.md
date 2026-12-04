@@ -22,6 +22,8 @@ A cartoon auction arena where user-delegated AI agents negotiate and bid under g
 | `Mechanism` v2 (superseded) | Hedera testnet (chain id 296) | [`0x507051c3F4c629e34b7ff87F3d2104ECf97746D7`](https://hashscan.io/testnet/contract/0x507051c3F4c629e34b7ff87F3d2104ECf97746D7) |
 | `Mechanism` v1 (superseded) | Hedera testnet (chain id 296) | [`0x9Df522865495F97D08F584C8B9b2aFDb2aa926a2`](https://hashscan.io/testnet/contract/0x9Df522865495F97D08F584C8B9b2aFDb2aa926a2) |
 
+**Agent decision log (HCS):** topic [`0.0.11722776`](https://hashscan.io/testnet/topic/0.0.11722776). One message per agent decision: negotiation, round, agent, action, price, the model's one-line reason, guardrail result.
+
 Redeploy: copy `.env.example` to `.env`, fill in your testnet account, then run `./scripts/deploy.sh`.
 
 ## AI usage

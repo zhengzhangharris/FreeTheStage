@@ -26,5 +26,6 @@ AI tools used: **Claude (Claude Code / Claude projects)**.
 | Local agent server (server.js, src/agents.js): Claude decides offers, code-enforced guardrail, scripted fallback, stubbed-model tests | Claude drafted code from spec | Mark: spec, review, Claude API key |
 | scripts/create-agents.js: one funded ECDSA testnet account per agent, keys only in .env | Claude drafted and ran the script | Mark: spec, operator account |
 | Mechanism v4: agent-signed open/join/bid, HBAR escrow, payout + refunds, NFT, grades; forge tests; testnet deploy | Claude drafted code from spec and tested it on testnet | Mark: spec, testnet account, review |
+| HCS decision log: topic script, src/hcs.js, server submits one message per decision | Claude drafted code from spec and tested it on testnet | Mark: spec, operator account |
 
 Specs and prompts that directed the AI are kept in `docs/`.
