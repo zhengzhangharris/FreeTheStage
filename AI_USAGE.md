@@ -45,5 +45,6 @@ AI tools used: **Claude (Claude Code / Claude projects)**.
 | Removed unused exports and helpers, dropped @hashgraph/sdk (setup scripts now use Agent Kit create_topic_tool and @hiero-ledger/sdk), fixed a stale comment | Claude checked each removal with grep and tests | Mark: asked to delete legacy code |
 | README and PLAN brought in line with the current design (v6, Agent Kit, HTS NFT, HCS-14, accept/reject protocol, audit fields), stale items removed, new sample GPT run on v6 | Claude audited and rewrote | Mark: asked to keep only the latest logic and results |
 | Removed the Claude fallback provider (@anthropic-ai/sdk, claudeModel, ANTHROPIC_API_KEY); without an OpenAI key the server uses the scripted agents | Claude removed and tested | Mark: decided to drop the Claude fallback |
+| Custom loot: name, description, details and a photo (shrunk in the browser, stored by the server under uploads/, shown in the arena, rules card and contract; agents see the item in their prompts) | Claude implemented and tested offline and via the server with an uploaded photo at both sizes | Mark: asked for custom loot with an image; decided the limits (512 px, 300 KB) |
 
 Specs and prompts that directed the AI are kept in `docs/`.

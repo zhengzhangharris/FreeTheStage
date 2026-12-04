@@ -7,3 +7,4 @@ out/
 cache/
 broadcast/
 !.env.example
+uploads/

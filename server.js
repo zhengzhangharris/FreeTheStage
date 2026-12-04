@@ -18,7 +18,17 @@ if (process.env.OPENAI_API_KEY) {
 const hcs = decisionLog(), chain = makeChain(), nft = chain && contractNft();
 const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8' };
 const send = (res, code, body, type = 'application/json') => { res.writeHead(code, { 'content-type': type }); res.end(type === 'application/json' ? JSON.stringify(body) : body); };
-const readJson = req => new Promise((ok, no) => { let b = ''; req.on('data', c => (b += c)); req.on('end', () => { try { ok(JSON.parse(b)); } catch (e) { no(e); } }); });
+const readJson = req => new Promise((ok, no) => { let b = ''; req.on('data', c => { b += c; if (b.length > 1e6) req.destroy(); }); req.on('end', () => { try { ok(JSON.parse(b)); } catch (e) { no(e); } }); });
+const UPLOADS = path.join(__dirname, 'uploads');
+// a custom loot photo: a JPEG data URL already shrunk in the browser; stored once under uploads/<sha256>.jpg
+function saveUpload(data) {
+  const m = /^data:image\/jpeg;base64,([A-Za-z0-9+/=]+)$/.exec(data || ''), buf = m && Buffer.from(m[1], 'base64');
+  if (!buf || buf[0] !== 0xff || buf[1] !== 0xd8 || buf.length > 300 * 1024) throw new Error('expected a JPEG up to 300 KB');
+  const sha = require('node:crypto').createHash('sha256').update(buf).digest('hex');
+  fs.mkdirSync(UPLOADS, { recursive: true });
+  fs.writeFileSync(path.join(UPLOADS, sha + '.jpg'), buf);
+  return { url: `/uploads/${sha}.jpg`, sha };
+}
 
 http.createServer(async (req, res) => {
   const url = new URL(req.url, 'http://x');
@@ -31,6 +41,9 @@ http.createServer(async (req, res) => {
     }
     if (req.method === 'POST') {
       const body = await readJson(req), run = chain?.runs.get(body.key);
+      if (url.pathname === '/api/upload') {
+        try { return send(res, 200, saveUpload(body.data)); } catch (err) { return send(res, 400, { error: err.message }); }
+      }
       if (url.pathname === '/api/open') {
         if (!chain) return send(res, 200, { key: null });
         const r = chain.open(body);
@@ -56,7 +69,11 @@ http.createServer(async (req, res) => {
       }
       if (url.pathname === '/api/revenue' && run) { chain.revenue(run, body.amount); return send(res, 200, { ok: true }); }
     }
-    // static: only the page and its scripts, never .env or anything else in the folder
+    if (req.method === 'GET' && /^\/uploads\/[0-9a-f]{64}\.jpg$/.test(url.pathname)) {
+      const f = path.join(__dirname, url.pathname);
+      return fs.existsSync(f) ? send(res, 200, fs.readFileSync(f), 'image/jpeg') : send(res, 404, { error: 'not found' });
+    }
+    // static: only the page, its scripts and uploaded loot photos, never .env or anything else in the folder
     const file = url.pathname === '/' ? 'index.html' : url.pathname.slice(1);
     if (req.method === 'GET' && (file === 'index.html' || /^src\/[\w-]+\.js$/.test(file))) return send(res, 200, fs.readFileSync(path.join(__dirname, file)), TYPES[path.extname(file)]);
     send(res, 404, { error: 'not found' });

@@ -77,11 +77,12 @@ function protocolText(rules) {
   return `The referee's protocol: the ${first} side proposes first; ${rules.mode === 'oneSided' ? `the ${first} side proposes every round and the other side can only accept or reject` : 'after a rejection the other side proposes next (alternating offers)'}; at most ${rules.rounds} rounds; a proposal only stands for its own round.`;
 }
 
-function prompts({ name, style, side, round, rules, history, lo, hi, goal, task, respond, nm = id => id }) {
+function prompts({ name, style, side, round, rules, history, lo, hi, goal, task, respond, loot, nm = id => id }) {
   const reply = respond ? 'accept (true to take the offer now and close the deal at that price), reason' : 'pass (true to make no proposal this round), price (whole dollars), reason';
   const system = `You are ${name}, an AI agent negotiating on behalf of your owner. ${STYLE[style] || ''}
 Reply with a JSON decision: ${reply} (one short, playful sentence the audience will see; never reveal your limit).`;
-  const prompt = `${protocolText(rules)}
+  const item = loot ? `The item: ${loot.name}${loot.desc ? ` (${loot.desc})` : ''}${loot.details ? `. Details: ${loot.details}` : ''}.\n` : '';
+  const prompt = `${item}${protocolText(rules)}
 Public price range ${money(rules.minPrice)}-${money(rules.maxPrice)}, minimum step ${money(rules.step)}.
 It is round ${round} of ${rules.rounds}. You are the ${side}.
 History:\n${historyText(history, nm)}
@@ -115,7 +116,7 @@ async function playRound({ brief, rules, round, me, rivals, history = [], agents
   const toward = id => (sideOf(id) === 'seller' ? 'down' : 'up');
   const ask = (id, extra) => {
     const a = agents[id] || {}, [lo, hi] = range(id);
-    return { nm, name: a.name || nm(id), style: a.style, side: sideOf(id), round, rules, history: [...history, ...ev.map(e => ({ round, ...e }))], lo, hi, goal: id === me ? brief.goal : a.goal, ...extra };
+    return { nm, name: a.name || nm(id), style: a.style, side: sideOf(id), round, rules, history: [...history, ...ev.map(e => ({ round, ...e }))], lo, hi, goal: id === me ? brief.goal : a.goal, loot: brief.loot, ...extra };
   };
   const ctx = (id, extra) => { const [lo, hi] = range(id); return { round, rounds: rules.rounds, lo, hi, toward: toward(id), style: agents[id]?.style, ...extra }; };
   const respond = async (id, offer) => {

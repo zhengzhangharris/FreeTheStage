@@ -257,7 +257,12 @@ input[type=range]::-moz-range-thumb{width:24px;height:24px;border-radius:50%;bac
 .duo figure{margin:0}.duo svg{width:78%;display:block;margin:0 auto}
 .duo figcaption{font:400 17px var(--display)}.duo figcaption small{display:block;font:600 11px var(--body);color:#a8703a;letter-spacing:.1em}
 .duo>b{font:400 30px var(--display);color:#c98a2a;padding-bottom:26px}
-.loot{display:flex;align-items:center;gap:8px;font:400 18px var(--display)}.loot svg{width:38px}
+.loot{display:flex;align-items:center;gap:8px;font:400 18px var(--display)}.loot svg{width:38px}.loot img{width:46px;height:46px;object-fit:cover;border-radius:10px}
+.ldesc{font:500 13px/1.35 var(--body);margin:-4px 0 0;text-align:center}
+#lootfx img,.lootfly img{display:block;width:100%;aspect-ratio:1;object-fit:cover;border-radius:14%}
+.cform input,.cform textarea{box-sizing:border-box;width:100%;font:500 15px var(--body);padding:10px 12px;border-radius:12px;border:3px solid var(--line);background:var(--panel2);color:var(--ink);resize:vertical}
+.cform label.cta{text-align:center;cursor:pointer}.hint{margin:0;font:500 13px var(--body);color:var(--dim)}
+.rcard .lootline{display:flex;align-items:center;gap:8px}.rcard .lootline svg,.rcard .lootline img{width:40px;height:40px;object-fit:cover;border-radius:8px;flex:none}
 .coin{font:400 38px var(--display);color:#4a2a00;background:var(--gold);border:4px solid #4a2a0e;border-radius:50%/60%;padding:6px 26px;transform:rotate(2deg);
   box-shadow:0 5px 0 #a86a10;font-variant-numeric:tabular-nums}
 .terms{font:400 19px/1.25 var(--hand);list-style:none;padding:0;margin:0;text-align:left}
@@ -344,7 +349,12 @@ input[type=range]::-moz-range-thumb{width:24px;height:24px;border-radius:50%;bac
   <section class="deck" id="st3" hidden>
     <p class="party" hidden></p>
     <div class="step" id="roleStep"><h2><i>3</i>I WANT TO</h2><div class="row" id="roleRow"></div></div>
-    <div class="step"><h2>THE LOOT</h2><div class="row" style="--n:5" id="lootRow"></div></div>
+    <div class="step"><h2>THE LOOT</h2><div class="row" style="--n:3" id="lootRow"></div></div>
+    <div class="step cform" id="customStep" hidden><h2>YOUR OWN LOOT</h2>
+      <input id="cName" maxlength="40" placeholder="Item name" aria-label="Item name">
+      <input id="cDesc" maxlength="140" placeholder="Short description" aria-label="Short description">
+      <textarea id="cDetails" maxlength="280" rows="2" placeholder="Details: condition, size, anything the buyer should know" aria-label="Details"></textarea>
+      <label class="cta alt">📷 ADD A PHOTO<input type="file" id="cImg" accept="image/*" hidden></label><p class="hint" id="cImgOut">JPEG, shrunk to 512 px in your browser (max 300 KB).</p></div>
     <div class="nav"><button class="cta alt" data-to="st2">BACK</button><button class="cta" data-to="st4">NEXT</button></div>
   </section>
   <section class="deck" id="st4" hidden>
@@ -470,11 +480,12 @@ const LOOT={
   shoe:{name:'Kicks',base:180,svg:ic('<path d="M5 34V20q6 0 8 4l10 4q16 1 20 8v4H7q-2 0-2-6z" fill="#7ec8ff"/><path d="M5 37h38v3H7z" fill="#fff"/><path d="M16 25l4 5M21 27l4 4" stroke="#fff" stroke-width="2" stroke-linecap="round"/>')},
   bot:{name:'Robot',base:800,svg:ic('<path d="M24 4v6" stroke="#aab3d6" stroke-width="3"/><circle cx="24" cy="4" r="3" fill="#f0596f"/><rect x="11" y="9" width="26" height="18" rx="6" fill="#aab3d6"/><circle cx="19" cy="18" r="3" fill="#2a2140"/><circle cx="29" cy="18" r="3" fill="#2a2140"/><rect x="14" y="29" width="20" height="15" rx="4" fill="#7d5fe0"/><circle cx="24" cy="36" r="3" fill="#ffc83d"/>')},
   gem:{name:'Gem',base:1500,svg:ic('<path d="M14 8h20l9 12-19 22L5 20z" fill="#7ec8ff"/><path d="M14 8l10 12 10-12M5 20h38M24 20v22" stroke="#fff" stroke-width="2" fill="none" opacity=".8"/>')}};
+LOOT.custom={name:'Your own',base:300,svg:ic('<rect x="6" y="6" width="36" height="36" rx="9" fill="#ffc83d"/><path d="M24 14v20M14 24h20" stroke="#4a2a0e" stroke-width="5" stroke-linecap="round"/>')};
 const ROLE={sell:{name:'SELL IT',svg:ic('<circle cx="24" cy="28" r="14" fill="#ffc83d" stroke="#a86a10" stroke-width="3"/><path d="M24 4v14m-6-6l6-8 6 8" stroke="#58d6a0" stroke-width="5" fill="none" stroke-linecap="round" stroke-linejoin="round"/>')},
   buy:{name:'BUY IT',svg:ic('<path d="M4 8h7l5 22h20l5-14H14" stroke="#7ec8ff" stroke-width="5" fill="none" stroke-linecap="round" stroke-linejoin="round"/><circle cx="19" cy="38" r="4" fill="#ffc83d"/><circle cx="34" cy="38" r="4" fill="#ffc83d"/>')}};
 const OBJ={fair:{name:'FAIREST DEAL',em:'⚖️',sub:'Split the gains evenly'},seller:{name:'MAX SELLER REVENUE',em:'💰',sub:'Best price for the seller'}};
 const SCENE={tent:{name:'BIG TOP'},sky:{name:'CLOUD GARDEN'},neon:{name:'NEON GRID'}};
-const S={role:'sell',item:'cam',me:'nuo',obj:'fair',scene:'tent',goal:0,floor:0,mode:'arena',party:null};
+const S={custom:{name:'',desc:'',details:'',img:null,sha:null},role:'sell',item:'cam',me:'nuo',obj:'fair',scene:'tent',goal:0,floor:0,mode:'arena',party:null};
 const MODE={arena:{name:'ARENA',sub:'You vs matched agents',em:'🏟️'},duel:{name:'DUEL',sub:'Two people, two agents',em:'🤝'}};
 let partyA=null; // DUEL: Party A's sealed brief while Party B fills theirs
 function tiles(row,key,map,html,big){
@@ -502,7 +513,28 @@ function handOver(){
   champTiles();objTiles();prices(true);seat();lobby();partyUI();stage.classList.add('in-lobby');show('hand');
 }
 function resetDuel(){if(S.mode!=='duel')return;partyA=null;S.party=null;S.role='sell';champTiles();objTiles();prices(true);partyUI()}
-const showLoot=()=>$('#lootfx').innerHTML=LOOT[S.item].svg;
+// the loot on offer: a preset quick pick, or the user's own item (name, description, details, photo)
+const h=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'})[c]);
+function lootOf(){const c=S.custom;return S.item!=='custom'?{key:S.item,name:LOOT[S.item].name,desc:'',details:'',img:null,sha:null}
+  :{key:'custom',name:c.name.trim()||'Mystery item',desc:c.desc.trim(),details:c.details.trim(),img:c.img,sha:c.sha}}
+const art=l=>l.img?`<img src="${h(l.img)}" alt="${h(l.name)}">`:LOOT[l.key].svg;
+const showLoot=()=>{$('#lootfx').innerHTML=art(lootOf());$('#customStep').hidden=S.item!=='custom'};
+for(const [id,k] of [['cName','name'],['cDesc','desc'],['cDetails','details']])$('#'+id).oninput=e=>{S.custom[k]=e.target.value;showLoot()};
+// photo: shrink to 512 px JPEG in the browser (<= 300 KB); with the server it is stored under uploads/ and hashed there
+async function shrink(f){
+  const b=await createImageBitmap(f),k=Math.min(1,512/Math.max(b.width,b.height)),c=document.createElement('canvas');
+  c.width=Math.round(b.width*k);c.height=Math.round(b.height*k);c.getContext('2d').drawImage(b,0,0,c.width,c.height);
+  for(let q=.85;q>.3;q-=.15){const u=c.toDataURL('image/jpeg',q);if(u.length*.75<=300*1024)return u}
+  throw new Error('still over 300 KB');
+}
+const sha256=async u=>[...new Uint8Array(await crypto.subtle.digest('SHA-256',Uint8Array.from(atob(u.split(',')[1]),c=>c.charCodeAt(0))))].map(b=>b.toString(16).padStart(2,'0')).join('');
+$('#cImg').onchange=async e=>{
+  const f=e.target.files[0],out=$('#cImgOut');if(!f)return;out.textContent='Shrinking…';
+  try{const u=await shrink(f),kb=Math.round(u.length*.75/1024);
+    Object.assign(S.custom,srv.ok?await api('upload',{data:u}).then(r=>({img:r.url,sha:r.sha})):{img:u,sha:await sha256(u).catch(()=>null)});
+    out.textContent=`📷 Photo ready · ${kb} KB${srv.ok?' · stored on the local server':''}`;showLoot()}
+  catch(err){out.textContent='Could not use that image: '+(err.message||err)}
+};
 function lobby(){const c=CHARS[S.me],e=$('#lobChamp');e.innerHTML=svg(S.me,'happy');$('#lobName').textContent=c.name.toUpperCase();$('#lobType').textContent=c.type.toUpperCase();$('#lobDesc').textContent=c.desc;$('#lobId').innerHTML=idTag(S.me);
   e.classList.remove('hop');void e.offsetWidth;e.classList.add('hop')}
 function onPick(key){
@@ -668,8 +700,8 @@ $('#seeC').onclick=()=>{$('#veil').innerHTML=contract;$('#veil').hidden=false;re
 $('#send').onclick=async()=>{
   if(busy)return;if(S.mode==='duel'&&S.party!=='B')return handOver();
   busy=true;
-  if(S.party==='B'){const b={me:S.me,goal:S.goal,cap:S.floor,obj:S.obj};Object.assign(S,partyA,{role:'sell',party:null});brief={...S,item:LOOT[S.item].name,duel:{b}};prices();partyUI()}
-  else brief={...S,item:LOOT[S.item].name};rules=null;clearStage();toStage();
+  if(S.party==='B'){const b={me:S.me,goal:S.goal,cap:S.floor,obj:S.obj};Object.assign(S,partyA,{role:'sell',party:null});brief={...S,custom:undefined,loot:lootOf(),duel:{b}};prices();partyUI()}
+  else brief={...S,custom:undefined,loot:lootOf()};rules=null;clearStage();toStage();
   $('#mStat').textContent='CALLING THE EXCHANGE…';$('#mList').innerHTML='';$('#rules').hidden=$('#start').hidden=$('#back').hidden=true;show('rulesP');
   mood(brief.me,'happy');anim(brief.me,'hop');say(brief.me,'Here’s my order, ref!');
   await sleep(700);await fling('','envfx','me','ref',700);sparks('ref');mood('host','happy');anim('host','hop');say('host','Got it! Finding you a match…');
@@ -685,7 +717,7 @@ $('#send').onclick=async()=>{
   rules=await ArenaAI.generateRules(brief,found);
   const P=rules.protocol,first=P?.firstMover==='seller'?'Seller':'Buyer',goal=OBJ[rules.objective].name;
   mood('host','talk');anim('host','hop');say('host',P?`${Solver.describe(P)} · Goal: ${goal}!`:'No deal possible: the price ranges don’t overlap!');await fling('','envfx card','ref','out',700);
-  $('#rules').innerHTML=P?`<h3>THE REFEREE’S RULES</h3><p class="announce">📣 ${Solver.describe(P)} · Goal: ${goal}</p><div><b>GOAL</b>${OBJ[rules.objective].em} ${goal}</div><div><b>FIRST MOVE</b>${first} opens</div>
+  $('#rules').innerHTML=P?`<h3>THE REFEREE’S RULES</h3><p class="announce">📣 ${Solver.describe(P)} · Goal: ${goal}</p><div><b>THE LOOT</b><span class="lootline">${art(brief.loot)}<span>${h(brief.loot.name)}${brief.loot.desc?' · '+h(brief.loot.desc):''}</span></span></div><div><b>GOAL</b>${OBJ[rules.objective].em} ${goal}</div><div><b>FIRST MOVE</b>${first} opens</div>
     <div><b>AFTER A “NO”</b>${P.mode==='alternating'?'The other side proposes next':`${first} proposes again; the other side can only say yes or no`}</div><div><b>ROUNDS</b>${P.rounds} rounds max</div>
     <div><b>PRICE RANGE</b>${cash(rules.minPrice)} – ${cash(rules.maxPrice)}</div><div><b>NO DEAL</b>If no proposal is accepted by round ${P.rounds}</div><button class="cta alt det" data-details>🔍 DETAILS</button>`
     :`<h3>THE REFEREE SAYS</h3><p class="announce">🚫 No deal possible: the seller’s lowest price is above the buyer’s highest. No negotiation tonight.</p>`;
@@ -700,9 +732,9 @@ $('#send').onclick=async()=>{
 
 $('#start').onclick=async()=>{
   if(busy)return;busy=true;hush();show('live');toStage();$('#log').innerHTML='';$('#seeC').hidden=$('#again').hidden=true;
-  const me=brief.me,ids=rivals.map(r=>r.id),R=Object.fromEntries(rivals.map(r=>[r.id,r])),sell=brief.role==='sell',memo={},I=CHARS[me],loot=LOOT[S.item],offers={};let best=null,end=null,n=0;
+  const me=brief.me,ids=rivals.map(r=>r.id),R=Object.fromEntries(rivals.map(r=>[r.id,r])),sell=brief.role==='sell',memo={},I=CHARS[me],loot={...brief.loot,svg:art(brief.loot)},offers={};let best=null,end=null,n=0;
   // intro: VS splash, then your champ turns to face the rivals
-  fx(`<div class="l">${svg(me,'happy')}</div><b>VS</b><div class="r" style="--n:${ids.length>1?2:1}">${ids.map(r=>svg(r,'angry')).join('')}</div><p>${I.name} ${sell?'sells':'buys'} one ${loot.name}!</p>`,'vs');
+  fx(`<div class="l">${svg(me,'happy')}</div><b>VS</b><div class="r" style="--n:${ids.length>1?2:1}">${ids.map(r=>svg(r,'angry')).join('')}</div><p>${I.name} ${sell?'sells':'buys'} one ${h(loot.name)}!</p>`,'vs');
   await sleep(1500);
   stage.classList.add('live');$('#pMe').hidden=$('#rnd').hidden=false;
   $('#meName').textContent=I.name;$('#meRole').textContent=`${brief.duel?'PARTY A':'YOU'} · ${sell?'SELLER':'BUYER'}`;$('#meter').hidden=!!brief.duel;meter(null);pips(0,rules.rounds);
@@ -763,7 +795,7 @@ $('#start').onclick=async()=>{
     log(`SOLD: ${I.name} & ${W.name}, ${cash(best.price)}`,1);await sleep(1300);
     contract=`<div class="paper"><span class="rib">OFFICIAL &amp; VERY SERIOUS</span><h3>DEAL CONTRACT</h3>
       <div class="duo"><figure>${svg(a,'happy')}<figcaption><small>SELLER · ${tag(a)}</small>${CHARS[a].name}</figcaption></figure><b>&amp;</b><figure>${svg(b,'happy')}<figcaption><small>BUYER · ${tag(b)}</small>${CHARS[b].name}</figcaption></figure></div>
-      <div class="loot">${loot.svg}One ${loot.name}</div><div class="coinrow"><div class="coin">${cash(best.price)}</div><div class="seal">SEALED!</div></div>
+      <div class="loot">${loot.svg}${loot.key==='custom'?'':'One '}${h(loot.name)}</div>${loot.desc||loot.details?`<p class="ldesc">${h(loot.desc)}${loot.desc&&loot.details?'<br>':''}${h(loot.details)}</p>`:''}<div class="coinrow"><div class="coin">${cash(best.price)}</div><div class="seal">SEALED!</div></div>
       <ul class="terms"><li>Shaken on in round ${n} of ${rules.rounds}</li>${D?opened:`<li>${dg>=0?`${cash(dg)} better than your dream price!`:`${cash(-dg)} shy of your dream price`}</li><li>${cash(df)} clear of your walk-away line</li>`}<li>No take-backs. Pinky promise.</li></ul>${grades(W.name)}
       <div class="sigs"><span><small>SELLER</small>${CHARS[a].name}</span><span><small>BUYER</small>${CHARS[b].name}</span></div>
       ${onchain?'<div class="onchain" id="onchain"></div>':''}
@@ -775,7 +807,7 @@ $('#start').onclick=async()=>{
     mood('host','shock');say('host','No sale tonight, folks!');burst('NO SALE','mid','#8a93b8',-6,1);ids.forEach(r=>mood(r,'shock'));log('NO DEAL',1);await sleep(1600);
     contract=`<div class="paper void"><span class="rib">RIPPED UP</span><h3>NO DEAL</h3>
       <div class="duo"><figure>${svg(me,'angry')}<figcaption><small>${D?'PARTY A':'YOUR CHAMP'}</small>${I.name}</figcaption></figure><b>✗</b><figure>${svg(best?.who??'host','shock')}<figcaption><small>BEST OFFER</small>${best?CHARS[best.who].name:'Nobody'}</figcaption></figure></div>
-      <div class="loot">${loot.svg}One ${loot.name}</div><div class="coinrow"><div class="coin">${best?cash(best.price):'$0'}</div><div class="seal">VOID</div></div>
+      <div class="loot">${loot.svg}${loot.key==='custom'?'':'One '}${h(loot.name)}</div><div class="coinrow"><div class="coin">${best?cash(best.price):'$0'}</div><div class="seal">VOID</div></div>
       <ul class="terms">${D?`<li>No deal after ${n} rounds</li>${opened}`:`<li>Best offer never reached your line of ${cash(brief.floor)}</li><li>${I.name} walked away after ${n} rounds</li><li>Your walk-away line stayed safe</li>`}</ul>${grades(best?CHARS[best.who].name:'Rivals')}
       ${onchain?'<div class="onchain" id="onchain"></div>':''}<button class="cta" id="closeC">OH WELL</button></div>`;
   }
