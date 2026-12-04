@@ -265,6 +265,7 @@ input[type=range]::-moz-range-thumb{width:24px;height:24px;border-radius:50%;bac
 .pk{margin-top:5px}.pk button{flex:1;font:600 13px var(--body);padding:8px 2px;border-radius:10px;border:3px solid var(--line);background:var(--panel2);color:var(--ink)}
 .pk button[aria-pressed="true"]{border-color:var(--gold);background:#3d4b8c;color:var(--gold)}.crow input[readonly]{opacity:.8}
 .match .tile.gone{opacity:.35;text-decoration:line-through}.clauses{list-style:none;padding:0;margin:6px 0;text-align:left;font:500 14px/1.3 var(--body)}.clauses li{margin:4px 0}.clauses small{display:block;opacity:.75;font-size:12px}
+.hint.warn::after{content:' Needs the local server (node server.js): offline, the scripted agent plays.';color:var(--coral)}
 .cform label.cta{text-align:center;cursor:pointer}.hint{margin:0;font:500 13px var(--body);color:var(--dim)}
 .rcard .lootline{display:flex;align-items:center;gap:8px}.rcard .lootline svg,.rcard .lootline img{width:40px;height:40px;object-fit:cover;border-radius:8px;flex:none}
 .coin{font:400 38px var(--display);color:#4a2a00;background:var(--gold);border:4px solid #4a2a0e;border-radius:50%/60%;padding:6px 26px;transform:rotate(2deg);
@@ -343,6 +344,11 @@ input[type=range]::-moz-range-thumb{width:24px;height:24px;border-radius:50%;bac
     <p class="party" hidden></p>
     <div class="step" id="modeStep"><h2>HOW DO YOU PLAY?</h2><div class="row" id="modeRow"></div></div>
     <div class="step"><h2><i>1</i>PICK YOUR CHAMP</h2><div class="row" style="--n:5" id="champRow"></div></div>
+    <div class="step cform" id="agentStep"><h2>🔌 YOUR AGENT’S BRAIN</h2><div class="row" style="--n:2" id="agentRow"></div>
+      <div id="extForm" hidden><input id="eUrl" maxlength="200" placeholder="https://… or http://localhost:8787" aria-label="Agent endpoint URL" inputmode="url">
+        <input id="eName" maxlength="30" placeholder="Display name (optional)" aria-label="Agent display name">
+        <input id="eUaid" maxlength="200" placeholder="HCS-14 UAID (optional)" aria-label="Agent UAID">
+        <p class="hint" id="eHint">Your champ keeps its look and Hedera account; your endpoint decides each move (JSON, 8 s timeout, else the built-in agent steps in). The guardrails still apply. Protocol: docs/agent-protocol.md</p></div></div>
     <button class="cta" data-to="st2">TAKE THE STAGE!</button>
   </section>
   <section class="deck" id="st2" hidden>
@@ -492,7 +498,8 @@ const ROLE={sell:{name:'SELL IT',svg:ic('<circle cx="24" cy="28" r="14" fill="#f
   buy:{name:'BUY IT',svg:ic('<path d="M4 8h7l5 22h20l5-14H14" stroke="#7ec8ff" stroke-width="5" fill="none" stroke-linecap="round" stroke-linejoin="round"/><circle cx="19" cy="38" r="4" fill="#ffc83d"/><circle cx="34" cy="38" r="4" fill="#ffc83d"/>')}};
 const OBJ={fair:{name:'FAIREST DEAL',em:'⚖️',sub:'Split the gains evenly'},seller:{name:'MAX SELLER REVENUE',em:'💰',sub:'Best price for the seller'}};
 const SCENE={tent:{name:'BIG TOP'},sky:{name:'CLOUD GARDEN'},neon:{name:'NEON GRID'}};
-const S={clauses:Clauses.DEFAULTS.map(c=>({...c})),picks:['any','any'],custom:{name:'',desc:'',details:'',img:null,sha:null},role:'sell',item:'cam',me:'nuo',obj:'fair',scene:'tent',goal:0,floor:0,mode:'arena',party:null};
+const S={agent:'built',ext:{url:'',name:'',uaid:''},clauses:Clauses.DEFAULTS.map(c=>({...c})),picks:['any','any'],custom:{name:'',desc:'',details:'',img:null,sha:null},role:'sell',item:'cam',me:'nuo',obj:'fair',scene:'tent',goal:0,floor:0,mode:'arena',party:null};
+const BRAIN={built:{name:'BUILT-IN',sub:'GPT agent',em:'🧠'},own:{name:'MY OWN',sub:'Connect an endpoint',em:'🔌'}};
 const MODE={arena:{name:'ARENA',sub:'You vs matched agents',em:'🏟️'},duel:{name:'DUEL',sub:'Two people, two agents',em:'🤝'}};
 let partyA=null; // DUEL: Party A's sealed brief while Party B fills theirs
 function tiles(row,key,map,html,big){
@@ -516,12 +523,17 @@ function partyUI(){
 }
 const champTiles=()=>tiles('#champRow','me',Object.fromEntries(AGENTS.map(a=>[a,CHARS[a]])),(k,v)=>svg(k)+v.name+`<small>${v.type}</small>`);
 function handOver(){
-  partyA={me:S.me,goal:S.goal,floor:S.floor,obj:S.obj,picks:S.picks};S.picks=S.clauses.map(()=>'any');S.party='B';S.role='buy';S.me=AGENTS.find(a=>a!==partyA.me);
-  champTiles();objTiles();prices(true);seat();lobby();partyUI();clauseUI();stage.classList.add('in-lobby');show('hand');
+  partyA={me:S.me,goal:S.goal,floor:S.floor,obj:S.obj,picks:S.picks,agent:S.agent,ext:S.ext};S.agent='built';S.ext={url:'',name:'',uaid:''};S.picks=S.clauses.map(()=>'any');S.party='B';S.role='buy';S.me=AGENTS.find(a=>a!==partyA.me);
+  champTiles();objTiles();prices(true);seat();lobby();partyUI();clauseUI();agentTiles();stage.classList.add('in-lobby');show('hand');
 }
 function resetDuel(){if(S.mode!=='duel')return;partyA=null;S.party=null;S.role='sell';S.picks=S.clauses.map(()=>'any');champTiles();objTiles();prices(true);partyUI();clauseUI()}
 // the loot on offer: a preset quick pick, or the user's own item (name, description, details, photo)
 const h=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'})[c]);
+const extOf=()=>S.agent==='own'&&/^https?:\/\/\S+$/.test(S.ext.url.trim())?{url:S.ext.url.trim(),name:S.ext.name.trim()||'my agent',uaid:S.ext.uaid.trim()}:null;
+const agentTiles=()=>{tiles('#agentRow','agent',BRAIN,(k,v)=>`<span style="font-size:26px;line-height:1.2">${v.em}</span>${v.name}<small>${v.sub}</small>`);agentUI()};
+const agentUI=()=>{$('#extForm').hidden=S.agent!=='own';$('#eUrl').value=S.ext.url;$('#eName').value=S.ext.name;$('#eUaid').value=S.ext.uaid;
+  $('#eHint').classList.toggle('warn',!srv.ok)};
+for(const [id,k] of [['eUrl','url'],['eName','name'],['eUaid','uaid']])$('#'+id).oninput=e=>S.ext[k]=e.target.value;
 function lootOf(){const c=S.custom;return S.item!=='custom'?{key:S.item,name:LOOT[S.item].name,desc:'',details:'',img:null,sha:null}
   :{key:'custom',name:c.name.trim()||'Mystery item',desc:c.desc.trim(),details:c.details.trim(),img:c.img,sha:c.sha}}
 const art=l=>l.img?`<img src="${h(l.img)}" alt="${h(l.name)}">`:LOOT[l.key].svg;
@@ -563,6 +575,7 @@ function lobby(){const c=CHARS[S.me],e=$('#lobChamp');e.innerHTML=svg(S.me,'happ
   e.classList.remove('hop');void e.offsetWidth;e.classList.add('hop')}
 function onPick(key){
   if(key==='me'){seat();lobby()}
+  if(key==='agent')agentUI();
   if(key==='scene')stage.className=stage.className.replace(/sc-\w+/,'sc-'+S.scene);
   if(key==='mode'){if(S.mode==='duel'&&S.role!=='sell'){S.role='sell';objTiles();prices(true)}partyUI()}
   if(key==='role')objTiles();
@@ -633,11 +646,12 @@ function watch(){
   clearTimeout(watch.t);const o=onchain;if(!o?.key)return;
   api('run?key='+o.key).then(r=>{if(o!==onchain)return;Object.assign(o,r);renderChain();renderBox();renderVerdict();if(!o.done||(box?.rev!=null&&!o.txs.some(t=>t.label.startsWith('Moment'))))watch.t=setTimeout(watch,2500)},()=>{watch.t=setTimeout(watch,5000)});
 }
-if(location.protocol.startsWith('http'))api('health').then(h=>{srv=h;const m=$('#mode');m.textContent=`LIVE AGENTS · ${h.ai.split(" ")[0].toUpperCase()}${h.chain?' · HEDERA':''}`;m.classList.add('on')},()=>{});
+if(location.protocol.startsWith('http'))api('health').then(h=>{srv=h;const m=$('#mode');m.textContent=`LIVE AGENTS · ${h.ai.split(" ")[0].toUpperCase()}${h.chain?' · HEDERA':''}`;m.classList.add('on');agentUI()},()=>{});
 (function init(){
   mood('host','idle');
   AGENTS.forEach((id,i)=>world.insertAdjacentHTML('beforeend',`<div class="char agent" id="c-${id}" style="--d:${i}"></div>`));
-  champTiles();tiles('#modeRow','mode',MODE,(k,v)=>`<span style="font-size:30px;line-height:1.2">${v.em}</span>${v.name}<small>${v.sub}</small>`);
+  champTiles();agentTiles();
+  tiles('#modeRow','mode',MODE,(k,v)=>`<span style="font-size:30px;line-height:1.2">${v.em}</span>${v.name}<small>${v.sub}</small>`);
   tiles('#sceneRow','scene',SCENE,(k,v)=>`<span class="sw sw-${k}"></span>${v.name}`);
   tiles('#roleRow','role',ROLE,(k,v)=>v.svg+v.name,1);
   tiles('#lootRow','item',LOOT,(k,v)=>v.svg+v.name);
@@ -681,7 +695,7 @@ const NOPE=['No way!','Not even close. Try again!','My boss would faint. NO.'];
 ArenaAI.playRound=async function({brief:b,rules:r,round,me,rivals,memo}){
   memo.history??=[];
   const args={brief:b,rules:{...r,benchmark:undefined,candidates:undefined,spe:undefined},round,me,rivals,history:memo.history,
-    agents:Object.fromEntries([me,...rivals].map(id=>[id,{name:CHARS[id].name,style:CHARS[id].style,...(b.duel&&id!==me&&{goal:b.duel.b.goal})}]))};
+    agents:Object.fromEntries([me,...rivals].map(id=>[id,{name:CHARS[id].name,style:CHARS[id].style,...(b.duel&&id!==me&&{goal:b.duel.b.goal}),ext:id===me?b.own:b.duel&&b.duel.b.own}]))};
   let ev=null;
   if(srv.ok)try{ev=await api('round',{key:onchain?.key,...args})}catch{}
   ev??=await Agents.playRound(args,Agents.scriptedModel);
@@ -723,8 +737,8 @@ async function stepUp(r,txt){
 }
 $('#spd').onclick=()=>{speed=speed===1?2.2:1;$('#spd').textContent=speed===1?'SPEED ×1':'SPEED ×2'};
 $('#back').onclick=()=>{if(busy)return;clearStage();if(!brief?.duel)return show('st3');
-  const b=brief.duel.b;partyA={me:brief.me,goal:brief.goal,floor:brief.floor,obj:brief.obj,picks:brief.picks};
-  Object.assign(S,{party:'B',role:'buy',me:b.me,goal:b.goal,floor:b.cap,picks:b.picks});champTiles();prices();seat();lobby();partyUI();clauseUI();show('st4')};
+  const b=brief.duel.b;partyA={me:brief.me,goal:brief.goal,floor:brief.floor,obj:brief.obj,picks:brief.picks,agent:brief.agent,ext:brief.ext};
+  Object.assign(S,{party:'B',role:'buy',me:b.me,goal:b.goal,floor:b.cap,picks:b.picks,agent:b.agent,ext:b.ext});champTiles();prices();seat();lobby();partyUI();clauseUI();show('st4')};
 $('#restart').onclick=()=>$('#again').click();
 $('#toB').onclick=()=>{show('st1');lobby()};
 $('#again').onclick=()=>{resetDuel();clearStage();stage.classList.add('in-lobby');lobby();show('st1')};
@@ -734,8 +748,8 @@ $('#seeC').onclick=()=>{$('#veil').innerHTML=contract;$('#veil').hidden=false;re
 $('#send').onclick=async()=>{
   if(busy)return;if(S.mode==='duel'&&S.party!=='B')return handOver();
   busy=true;
-  if(S.party==='B'){const b={me:S.me,goal:S.goal,cap:S.floor,obj:S.obj,picks:S.picks};Object.assign(S,partyA,{role:'sell',party:null});brief={...S,custom:undefined,loot:lootOf(),duel:{b}};prices();partyUI();clauseUI()}
-  else brief={...S,custom:undefined,loot:lootOf()};rules=null;clearStage();toStage();
+  if(S.party==='B'){const b={me:S.me,goal:S.goal,cap:S.floor,obj:S.obj,picks:S.picks,agent:S.agent,ext:S.ext,own:extOf()};Object.assign(S,partyA,{role:'sell',party:null});brief={...S,custom:undefined,own:extOf(),loot:lootOf(),duel:{b}};prices();partyUI();clauseUI()}
+  else brief={...S,custom:undefined,own:extOf(),loot:lootOf()};rules=null;clearStage();toStage();
   $('#mStat').textContent='CALLING THE EXCHANGE…';$('#mList').innerHTML='';$('#rules').hidden=$('#start').hidden=$('#back').hidden=true;show('rulesP');
   mood(brief.me,'happy');anim(brief.me,'hop');say(brief.me,'Here’s my order, ref!');
   await sleep(700);await fling('','envfx','me','ref',700);sparks('ref');mood('host','happy');anim('host','hop');say('host','Got it! Finding you a match…');

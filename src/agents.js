@@ -92,10 +92,45 @@ Your owner's private range: you may only agree between ${money(lo)} and ${money(
   return { system, prompt };
 }
 
+// The JSON context an agent decides from (docs/agent-protocol.md). A connected agent receives exactly this; the built-in
+// agents get the same facts as a prompt. It holds only this agent's own private range, never the other side's.
+function contextOf(p, ctx) {
+  const r = p.rules;
+  return {
+    protocol: 'arena-agent/1', task: p.respond ? 'respond' : 'propose', you: { name: p.name, side: p.side }, round: p.round,
+    rules: { firstMover: r.firstMover === 'buyer' ? 'buyer' : 'seller', mode: r.mode === 'oneSided' ? 'oneSided' : 'alternating', rounds: r.rounds, minPrice: r.minPrice, maxPrice: r.maxPrice, step: r.step, text: protocolText(r) },
+    item: p.loot ? { name: p.loot.name, desc: p.loot.desc || '', details: p.loot.details || '' } : null,
+    clauses: (r.terms || []).map(t => ({ label: t.label, value: t.value })),
+    history: p.history.map(e => ({ round: e.round, who: p.nm(e.who), type: e.type, price: e.price ?? null })),
+    range: { min: p.lo, max: p.hi }, goal: p.goal ?? null, offer: ctx.respond ? { price: ctx.respond.price } : null,
+  };
+}
+
+// A user's own agent at an HTTPS (or localhost) endpoint. It gets contextOf() and must answer within timeoutMs with
+// {action: 'propose'|'pass'|'accept'|'reject', price, reason}. A timeout, an error or an invalid reply hands that one
+// move to the built-in model. Either way the guardrail in decide() still applies.
+function externalModel(url, name, fallback, timeoutMs = 8000) {
+  return async req => {
+    try {
+      const res = await fetch(url, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(req.context), signal: AbortSignal.timeout(timeoutMs) });
+      const j = await res.json().catch(() => null), a = j?.action, reason = String(j?.reason ?? '');
+      if (!res.ok) throw new Error('HTTP ' + res.status);
+      if (req.ctx.respond) { if (a === 'accept' || a === 'reject') return { accept: a === 'accept', reason, source: name }; }
+      else if (a === 'pass') return { pass: true, price: 0, reason, source: name };
+      else if (a === 'propose' && Number.isFinite(j.price)) return { pass: false, price: j.price, reason, source: name };
+      throw new Error('invalid reply');
+    } catch (err) {
+      const why = err.name === 'TimeoutError' ? 'timed out' : err.message, d = await fallback(req);
+      console.warn(`own agent ${name}: ${why}; the built-in agent made this move`);
+      return { ...d, source: `${d.source} (fallback: ${name} ${why})` };
+    }
+  };
+}
+
 const esc = r => String(r || '').slice(0, 160).replace(/[<>&]/g, ch => ({ '<': '&lt;', '>': '&gt;', '&': '&amp;' })[ch]);
 async function decide(model, p, ctx) {
   let d;
-  try { d = await model({ ...prompts(p), ctx, ...(p.respond && { schema: RESPOND_SCHEMA }) }); } catch (err) { d = { ...(await scriptedModel({ ctx })), error: err.message }; }
+  try { d = await model({ ...prompts(p), ctx, context: contextOf(p, ctx), ...(p.respond && { schema: RESPOND_SCHEMA }) }); } catch (err) { d = { ...(await scriptedModel({ ctx })), error: err.message }; }
   const base = { reason: esc(d.reason), source: d.source, ...(d.error && { error: d.error }) };
   if (p.respond) return { ...base, accept: !!d.accept };
   if (d.pass) return { ...base, pass: true };
@@ -119,7 +154,7 @@ async function playRound({ brief, rules, round, me, rivals, history = [], agents
     const a = agents[id] || {}, [lo, hi] = range(id);
     return { nm, name: a.name || nm(id), style: a.style, side: sideOf(id), round, rules, history: [...history, ...ev.map(e => ({ round, ...e }))], lo, hi, goal: id === me ? brief.goal : a.goal, loot: brief.loot, ...extra };
   };
-  const ctx = (id, extra) => { const [lo, hi] = range(id); return { round, rounds: rules.rounds, lo, hi, toward: toward(id), style: agents[id]?.style, ...extra }; };
+  const ctx = (id, extra) => { const [lo, hi] = range(id); return { id, round, rounds: rules.rounds, lo, hi, toward: toward(id), style: agents[id]?.style, ...extra }; };
   const respond = async (id, offer) => {
     const d = await decide(model, ask(id, { respond: true, task: `${nm(offer.who)} proposes ${money(offer.price)}. You may only accept or reject.` }), ctx(id, { respond: { price: offer.price } }));
     const [lo, hi] = range(id), ok = offer.price >= lo && offer.price <= hi, base = { who: id, reason: d.reason, source: d.source };
@@ -155,7 +190,7 @@ async function playRound({ brief, rules, round, me, rivals, history = [], agents
   return ev;
 }
 
-const api = { guard, playRound, sellerProposes, openaiModel, scriptedModel };
+const api = { guard, playRound, sellerProposes, openaiModel, scriptedModel, externalModel, contextOf };
 if (typeof module === 'object' && module.exports) module.exports = api;
 else globalThis.Agents = api;
 })();

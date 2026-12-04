@@ -2,7 +2,7 @@
 const http = require('node:http');
 const fs = require('node:fs');
 const path = require('node:path');
-const { playRound, openaiModel, scriptedModel } = require('./src/agents.js');
+const { playRound, openaiModel, scriptedModel, externalModel } = require('./src/agents.js');
 const { decisionLog } = require('./src/hcs.js');
 const { contractNft } = require('./src/hts.js');
 const { chain: makeChain } = require('./src/onchain.js');
@@ -18,6 +18,10 @@ const hcs = decisionLog(), chain = makeChain(), nft = chain && contractNft();
 const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8' };
 const send = (res, code, body, type = 'application/json') => { res.writeHead(code, { 'content-type': type }); res.end(type === 'application/json' ? JSON.stringify(body) : body); };
 const readJson = req => new Promise((ok, no) => { let b = ''; req.on('data', c => { b += c; if (b.length > 1e6) req.destroy(); }); req.on('end', () => { try { ok(JSON.parse(b)); } catch (e) { no(e); } }); });
+// a user's own agent: an HTTPS endpoint, or plain http on this machine only
+const ownAgents = agents => Object.fromEntries(Object.entries(agents || {}).map(([id, a]) => [id, a?.ext]).filter(([, x]) =>
+  /^(https:\/\/[^\s]+|http:\/\/(localhost|127\.0\.0\.1|\[::1\])(:\d+)?(\/[^\s]*)?)$/.test(x?.url || '')).map(([id, x]) => [id,
+  { name: String(x.name || 'own agent').slice(0, 30), uaid: /^uaid:[\w:;=.\-]{1,200}$/.test(x.uaid || '') ? x.uaid : null, model: null, url: x.url }]));
 const UPLOADS = path.join(__dirname, 'uploads');
 // a custom loot photo: a JPEG data URL already shrunk in the browser; stored once under uploads/<sha256>.jpg
 function saveUpload(data) {
@@ -49,8 +53,10 @@ http.createServer(async (req, res) => {
         return send(res, 200, { key: r.key });
       }
       if (url.pathname === '/api/round') {
-        const events = await playRound(body, model);
-        hcs?.logRound(body.key ?? null, body.round, events);
+        const own = ownAgents(body.agents);
+        for (const o of Object.values(own)) o.model = externalModel(o.url, o.name, model);
+        const events = await playRound(body, req => (own[req.ctx.id]?.model || model)(req));
+        hcs?.logRound(body.key ?? null, body.round, events, own);
         if (run) chain.bids(run, body.round, events);
         return send(res, 200, events);
       }

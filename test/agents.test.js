@@ -118,3 +118,55 @@ test('the agents see the item and the fixed clauses in their prompt', async () =
   assert.match(seen, /Signed guitar \(after the show\)/);
   assert.match(seen, /Shipping included: yes/);
 });
+
+const http = require('node:http');
+const { externalModel } = require('../src/agents.js');
+// a local agent endpoint: answer(context) returns the reply body, or null to never answer
+async function endpoint(answer) {
+  const seen = [];
+  const srv = http.createServer((req, res) => {
+    let b = '';
+    req.on('data', c => (b += c));
+    req.on('end', () => {
+      const ctx = JSON.parse(b), out = answer(ctx);
+      seen.push(ctx);
+      if (out !== null) { res.setHeader('content-type', 'application/json'); res.end(JSON.stringify(out)); }
+    });
+  });
+  await new Promise(ok => srv.listen(0, '127.0.0.1', ok));
+  return { url: `http://127.0.0.1:${srv.address().port}/`, seen, close: () => { srv.closeAllConnections(); srv.close(); } };
+}
+const builtIn = async ({ ctx }) => (ctx.respond ? { accept: false, reason: 'built-in', source: 'gpt' } : { pass: false, price: 320, reason: 'built-in', source: 'gpt' });
+const ownRound = (own, other = builtIn, round = 1) => playRound({ brief, rules: { ...proto('seller', 'alternating', 3), terms: [{ label: 'Returns allowed', value: 'no' }] }, round, me: 'me', rivals: ['a'] },
+  req => (req.ctx.id === 'me' ? own : other)(req));
+
+test('own agent: gets the JSON context with only its own range, and its move is used', async () => {
+  const ep = await endpoint(() => ({ action: 'propose', price: 380, reason: 'mine' }));
+  const ev = await ownRound(externalModel(ep.url, 'my-agent', builtIn));
+  ep.close();
+  assert.deepStrictEqual([ev[0].type, ev[0].price, ev[0].source, ev[0].reason], ['offer', 380, 'my-agent', 'mine']);
+  const c = ep.seen[0];
+  assert.deepStrictEqual([c.protocol, c.task, c.you.side, c.range, c.goal, c.clauses], ['arena-agent/1', 'propose', 'seller', { min: 280, max: 500 }, 400, [{ label: 'Returns allowed', value: 'no' }]]);
+  assert.ok(!JSON.stringify(c).includes('300'), 'the rival limit never reaches the own agent');
+});
+
+test('own agent: a timeout or an invalid reply falls back to the built-in agent for that move', async () => {
+  const slow = await endpoint(() => null), bad = await endpoint(() => ({ action: 'dance' }));
+  const [t] = await ownRound(externalModel(slow.url, 'slow', builtIn, 150));
+  const [b] = await ownRound(externalModel(bad.url, 'bad', builtIn, 150));
+  slow.close(); bad.close();
+  assert.deepStrictEqual([t.price, t.source], [320, 'gpt (fallback: slow timed out)']);
+  assert.deepStrictEqual([b.price, b.source], [320, 'gpt (fallback: bad invalid reply)']);
+});
+
+test('own agent: the guardrail clamps an out-of-range price and blocks an out-of-range accept', async () => {
+  const rogue = await endpoint(c => (c.task === 'respond' ? { action: 'accept', reason: 'yes!' } : { action: 'propose', price: 50, reason: 'cheap' }));
+  const [o] = await ownRound(externalModel(rogue.url, 'rogue', builtIn));
+  assert.deepStrictEqual([o.price, o.guard, o.asked], [280, 'clamped', 50]);
+  // round 2: the buyer proposes $200, below the seller's $280 floor; the own agent says accept, the guardrail blocks it
+  const lowball = async () => ({ pass: false, price: 200, reason: 'lowball', source: 'gpt' });
+  const ev = await ownRound(externalModel(rogue.url, 'rogue', builtIn), lowball, 2);
+  rogue.close();
+  const r = ev.find(e => e.who === 'me');
+  assert.deepStrictEqual([r.type, r.blocked, r.asked], ['reject', 'accept', 200]);
+});
