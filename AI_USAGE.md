@@ -43,5 +43,6 @@ AI tools used: **Claude (Claude Code / Claude projects)**.
 | HCS-14 identities with @hashgraphonline/standards-sdk (createDidWithUaid, did:hedera via the Hiero DID registrar) for 5 agents + referee; UAIDs shown on champ/match cards and the details panel and carried in every HCS log message | Claude read the standards-sdk source, ran the registration on testnet and wired the page | Mark: asked for HCS-14 via standards-sdk |
 | Mechanism v6: removed the hand-written ERC-721 (each deal gets only the native HTS NFT), forge tests updated, redeployed to testnet; README lists only the current contract | Claude removed, tested and deployed | Mark: asked to delete legacy code |
 | Removed unused exports and helpers, dropped @hashgraph/sdk (setup scripts now use Agent Kit create_topic_tool and @hiero-ledger/sdk), fixed a stale comment | Claude checked each removal with grep and tests | Mark: asked to delete legacy code |
+| README and PLAN brought in line with the current design (v6, Agent Kit, HTS NFT, HCS-14, accept/reject protocol, audit fields), stale items removed, new sample GPT run on v6 | Claude audited and rewrote | Mark: asked to keep only the latest logic and results |
 
 Specs and prompts that directed the AI are kept in `docs/`.

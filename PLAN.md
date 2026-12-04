@@ -1,6 +1,6 @@
 # 开发计划（PLAN）
 
-最初写于 2026-12-04（东京时间），同一天按新的奖项目标改过一次。标了「待核实」的内容还没有对照官方页面确认。
+最初写于 2026-12-04（东京时间），同一天按新的奖项目标改过，并按当前设计更新。标了「待核实」的内容还没有对照官方页面确认。
 
 ## 1. 产品是什么
 
@@ -43,46 +43,24 @@
 
 **ENS 只作为加分的「有余力再做」：** ENS 奖要求名字在 Sepolia 上真的能解析、名字在产品里有实际作用（不能只是好看）、还要有能直接打开的在线演示链接。这三条都要额外花时间，所以排在最后。
 
-## 3. 已经做完的
+## 3. 现在的设计（12-04 更新）
 
-| # | 提交 | 状态 |
-|---|---|---|
-| 1 | `add solver placeholder (rules + benchmark)` 求解器占位函数 | ✅ |
-| 2 | `add judge: grade agents against benchmark` 评分器，只输出等级 | ✅ |
-| 3 | `wire solver and judge into the game flow` 接进页面 | ✅ |
-| 4 | `add commit-reveal mechanism contract` 密封信封合约 | ✅ |
-| 5 | `deploy mechanism contract to Hedera testnet` 部署到测试网 | ✅ |
-| 6 | `connect wallet and submit sealed valuations` 页面连钱包、提交密封信封 | ✅ |
-| 7 | `log bidding rounds to Hedera public log` 每轮出价写进合约事件 | ✅ |
-| 8 | `mint contract NFT on deal` 成交后铸造合同 NFT | ✅ |
-| 9 | `add reveal step and publish grades` 公开核对信封，公布等级 | ✅ |
-| 11 | `add mock Moment oracle and revenue split` 模拟票务收入并按合同分账 | ✅ |
+- **裁判（referee）**：`src/solver.js`（占位，Mark 之后换成真正的求解器）按目标（卖方收益最高 / 最公平）在 16 种协议里挑一种，用逆向归纳算出子博弈完美均衡价格（SPE）作为基准。基准开局前只上链哈希，揭晓信封后由合约 `verifyBenchmark()` 重新计算核对。
+- **agent**：每个 agent 用 OpenAI 模型（默认 `gpt-6-luna`）决定提议或接受；代码护栏把出价限制在主人的范围内，越界的接受会被拦下。没有服务器时，同一套协议代码用脚本 agent 离线运行。
+- **链上**：合约 Mechanism v6（Hedera 测试网）存协议、密封信封、HBAR 托管、接受、结算、等级和基准核对。每个 agent 用自己的账户签名。
+- **Hedera 原生服务**：决策记录写进 HCS（通过 Hedera Agent Kit，由 agent 自己的账户提交）；成交后用 HTS 铸造合同 NFT 发给卖方 agent（Agent Kit）；每个 agent 和裁判有 HCS-14 身份（did:hedera + UAID，standards-sdk）。
+- **两种模式**：ARENA（你的 agent 对多个匹配来的对手）和 DUEL（两个真人共用一台设备）。
 
-## 4. 接下来要做的（按顺序，一个功能一个提交）
+历史：赛前原型 → 求解器/评分器 → commit-reveal 合约 v1–v4（含合约内 NFT、钱包连接，已删除）→ 本地 agent 服务器 + 每个 agent 自己的账户 + HBAR 托管 → HCS 决策记录 → 裁判协议上链 v5 → Agent Kit、HTS NFT、HCS-14 → v6（去掉合约内 NFT）。细节见 git 历史和 `AI_USAGE.md`。
 
-每个提交做完就 push，并在 `AI_USAGE.md` 记一行。没有服务器、没有钱包时，页面要照样能离线玩。
+## 4. 还要做的
 
-| # | 提交内容 |
+| # | 内容 |
 |---|---|
-| P | `update plan: target Smartest DeFi Agent`：就是这次对本文件的修改 |
-| E | `add env entries for Claude and agent accounts`：`.env` 里加上模型密钥（后来改成 OpenAI，见下面的说明）和各个 agent 账户要用的位置 |
-| 1 | `add local agent server with Claude bidding`：一个小的本地服务器。每个 agent 每一轮问一次模型「下一口出多少、为什么」；护栏在代码里检查；没有模型密钥时退回到现有的脚本出价，离线演示不受影响 |
-| 2 | `give each agent its own Hedera account`：脚本给每个 agent 建一个测试网账户，从 Mark 的账户各转几个 HBAR，私钥只存在本机 `.env` |
-| 3 | `escrow bids and settle on-chain`：合约改成由 agent 自己的账户开局和出价，买方出价时托管 HBAR，成交付款、退差额、铸造合同 NFT、记录等级，流拍全退。金额很小（价格 1 单位 = 0.01 HBAR） |
-| 4 | `log agent decisions to HCS`：建一个 HCS 主题，每个决定发一条消息 |
-| 5 | `show live agent decisions in the arena`：有服务器时，页面播放真实的 agent 谈判，每个气泡显示出价和 agent 的一句理由；合同页面链接到结算交易、NFT 和 HCS 主题 |
-| 6 | `document setup, architecture and agent decision-making`：README 写清楚安装、架构、agent 怎么做决定 |
-| 7 | 在测试网完整跑一次谈判，记录交易哈希和花费 |
-| 8 | 录 2–4 分钟演示视频（真人讲解），在 ETHGlobal 后台提交 |
-| 9 | （有余力再做）ENS 名字 |
-
-如果时间不够，按这个顺序砍：9（ENS）→ 5 里的动画细节 → 4（HCS）。1、2、3、6 是满足奖项要求的最小版本。
-
-### 关于 agent 用的模型（12-04 改）
-
-Mark 手上有的是 OpenAI 的密钥，所以 agent 做决定用的是 **OpenAI 的模型**（默认 `gpt-6-luna`，在 `.env` 的 `OPENAI_MODEL` 里可以换）。Claude 作为备选保留：只填 `ANTHROPIC_API_KEY` 也能跑。两个都不填时，用脚本出价，离线演示照常。
-
-注意区分两件事：**写代码的助手是 Claude**（记录在 `AI_USAGE.md`），**比赛里替人谈判的 agent 用的是 OpenAI 的模型**。
+| 1 | 录 2–4 分钟演示视频（真人讲解），在 ETHGlobal 后台提交 |
+| 2 | 提交材料：外部用户反馈、商业模式、路线图（提交检查里分数最低的几项） |
+| 3 | Mark 把占位求解器换成真正的求解器（接口不变：`solve`、`spePrice`） |
+| 4 | （有余力再做）ENS 名字 |
 
 ## 5. 还没确认的事（需要 Mark 看一下）
 
@@ -98,4 +76,4 @@ Mark 手上有的是 OpenAI 的密钥，所以 agent 做决定用的是 **OpenAI
 
 ## 6. 关于赛前原型
 
-`index.html` 的最初版本是赛前做的界面原型（见 README 的说明）。这份计划里的所有内容（求解器、评分器、合约、NFT、agent 服务器、HCS 记录、Moment 模拟）都是比赛期间新做的。
+`index.html` 的最初版本是赛前做的界面原型（见 README 的说明）。这份计划里的所有内容（求解器、评分器、合约、NFT、agent 服务器、HCS 记录、Agent Kit、HCS-14 身份、Moment 模拟）都是比赛期间新做的。
