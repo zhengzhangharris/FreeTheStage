@@ -25,5 +25,6 @@ AI tools used: **Claude (Claude Code / Claude projects)**.
 | .env.example: Claude key, agent account and HCS topic entries | Claude drafted from spec | Mark: spec, fills ANTHROPIC_API_KEY |
 | Local agent server (server.js, src/agents.js): Claude decides offers, code-enforced guardrail, scripted fallback, stubbed-model tests | Claude drafted code from spec | Mark: spec, review, Claude API key |
 | scripts/create-agents.js: one funded ECDSA testnet account per agent, keys only in .env | Claude drafted and ran the script | Mark: spec, operator account |
+| Mechanism v4: agent-signed open/join/bid, HBAR escrow, payout + refunds, NFT, grades; forge tests; testnet deploy | Claude drafted code from spec and tested it on testnet | Mark: spec, testnet account, review |
 
 Specs and prompts that directed the AI are kept in `docs/`.

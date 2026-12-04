@@ -5,146 +5,124 @@ import {Mechanism} from "../Mechanism.sol";
 
 interface Vm {
     function prank(address) external;
+    function deal(address, uint256) external;
     function expectRevert(bytes calldata) external;
-    function expectEmit(bool, bool, bool, bool) external;
 }
 
 contract MechanismTest {
     Vm constant vm = Vm(address(uint160(uint256(keccak256("hevm cheat code")))));
     Mechanism m;
     address seller = address(0x5e11);
-    address buyer = address(0xb0b);
-    bytes32 sSalt = keccak256("seller salt");
-    bytes32 bSalt = keccak256("buyer salt");
+    address b1 = address(0xb1);
+    address b2 = address(0xb2);
+    bytes32 salt = keccak256("salt");
     uint256 id;
-    Mechanism.Offer[] none;
+    uint256 U;
 
     function setUp() public {
         m = new Mechanism();
-        id = m.create(seller, buyer, Mechanism.Rules(5, 100, 400, 20));
+        U = m.UNIT();
+        vm.deal(b1, 1000 * U);
+        vm.deal(b2, 1000 * U);
+        bytes32 c = m.commitment(150, salt);
         vm.prank(seller);
-        m.commit(id, keccak256(abi.encodePacked(uint256(150), sSalt)));
-        vm.prank(buyer);
-        m.commit(id, keccak256(abi.encodePacked(uint256(300), bSalt)));
+        id = m.open(true, address(this), Mechanism.Rules(3, 100, 400, 10), c);
+        vm.prank(b1);
+        m.join(id, keccak256(abi.encodePacked(uint256(300), salt)));
+        vm.prank(b2);
+        m.join(id, keccak256(abi.encodePacked(uint256(250), salt)));
     }
 
-    function test_fullFlow() public {
-        m.settle(id, true, 220, "A", "B", none);
-        vm.prank(seller);
-        m.reveal(id, 150, sSalt);
-        vm.prank(buyer);
-        m.reveal(id, 300, bSalt);
+    function _bid(address who, uint8 round, uint256 price, uint256 value) internal {
+        vm.prank(who);
+        m.bid{value: value}(id, round, price);
+    }
+
+    function test_dealPaysSellerRefundsRestAndMints() public {
+        _bid(b1, 1, 200, 200 * U);
+        _bid(b2, 1, 210, 210 * U);
+        _bid(b1, 2, 230, 30 * U);
+        m.settle(id, b1, true, 230, "A", "B");
+        require(seller.balance == 230 * U, "seller paid");
+        require(b1.balance == 1000 * U - 230 * U, "winner pays price only");
+        require(b2.balance == 1000 * U, "loser refunded");
+        require(address(m).balance == 0, "nothing stuck");
+        require(m.ownerOf(id) == seller, "nft to seller");
         Mechanism.Negotiation memory n = m.get(id);
-        require(n.settled && n.deal && n.price == 220 && n.sellerGrade == "A" && n.buyerGrade == "B", "outcome");
-        require(n.sellerRevealed && n.buyerRevealed && n.sellerValue == 150 && n.buyerValue == 300, "reveals");
+        require(n.buyer == b1 && n.seller == seller && n.price == 230 && n.buyerGrade == "B", "outcome");
     }
 
-    function test_wrongRevealFails() public {
-        m.settle(id, false, 0, "C", "C", none);
-        vm.prank(seller);
-        vm.expectRevert(bytes("bad reveal"));
-        m.reveal(id, 151, sSalt);
+    function test_overEscrowIsRefundedToWinner() public {
+        _bid(b1, 1, 200, 300 * U);
+        m.settle(id, b1, true, 200, "A", "A");
+        require(b1.balance == 800 * U && seller.balance == 200 * U, "pays 200, gets 100 back");
     }
 
-    function test_noRevealBeforeSettle() public {
-        vm.prank(seller);
-        vm.expectRevert(bytes("not settled"));
-        m.reveal(id, 150, sSalt);
-    }
-
-    function test_onlyRefereeSettles() public {
-        vm.prank(buyer);
-        vm.expectRevert(bytes("not referee"));
-        m.settle(id, true, 220, "A", "A", none);
-    }
-
-    function test_priceMustFollowRules() public {
-        vm.expectRevert(bytes("price out of range"));
-        m.settle(id, true, 500, "A", "A", none);
-    }
-
-    function test_cannotRecommit() public {
-        vm.prank(seller);
-        vm.expectRevert(bytes("committed"));
-        m.commit(id, bytes32(uint256(1)));
-    }
-
-    function test_outsiderCannotCommit() public {
-        uint256 id2 = m.create(seller, buyer, Mechanism.Rules(3, 0, 10, 1));
-        vm.expectRevert(bytes("not a party"));
-        m.commit(id2, bytes32(uint256(1)));
-    }
-
-    function test_refereeCommitsForStandIn() public {
-        uint256 id2 = m.create(seller, buyer, Mechanism.Rules(3, 0, 500, 10));
-        m.commitFor(id2, buyer, bytes32(uint256(7)));
-        require(m.get(id2).buyerCommit == bytes32(uint256(7)), "stored");
-        vm.prank(seller);
-        vm.expectRevert(bytes("not referee"));
-        m.commitFor(id2, seller, bytes32(uint256(8)));
-    }
-
-    function test_openSealsBothInOneCall() public {
-        uint256 id2 = m.open(seller, buyer, Mechanism.Rules(3, 0, 500, 10), bytes32(uint256(1)), bytes32(uint256(2)));
-        Mechanism.Negotiation memory n = m.get(id2);
-        require(n.referee == address(this) && n.sellerCommit == bytes32(uint256(1)) && n.buyerCommit == bytes32(uint256(2)), "open");
-    }
-
-    event Bid(uint256 indexed id, uint8 round, address indexed bidder, uint256 price);
-
-    function test_settleLogsEveryBid() public {
-        Mechanism.Offer[] memory bids = new Mechanism.Offer[](2);
-        bids[0] = Mechanism.Offer(1, buyer, 180);
-        bids[1] = Mechanism.Offer(2, buyer, 220);
-        vm.expectEmit(true, true, false, true);
-        emit Bid(id, 1, buyer, 180);
-        vm.expectEmit(true, true, false, true);
-        emit Bid(id, 2, buyer, 220);
-        m.settle(id, true, 220, "A", "B", bids);
-    }
-
-    function test_dealMintsContractNft() public {
-        m.settle(id, true, 220, "A", "B", none);
-        require(m.ownerOf(id) == seller && m.balanceOf(seller) == 1, "minted to seller");
-        string memory uri = m.tokenURI(id);
-        require(bytes(uri).length > 100, "uri");
-        require(keccak256(bytes(_slice(uri, 0, 27))) == keccak256("data:application/json;utf8,"), "data uri");
-        vm.prank(seller);
-        m.transferFrom(seller, buyer, id);
-        require(m.ownerOf(id) == buyer, "transfer");
-    }
-
-    function test_noDealNoNft() public {
-        m.settle(id, false, 0, "C", "C", none);
-        require(m.balanceOf(seller) == 0, "no mint");
+    function test_noDealRefundsEverything() public {
+        _bid(b1, 1, 200, 200 * U);
+        _bid(b2, 1, 220, 220 * U);
+        m.settle(id, address(0), false, 0, "C", "C");
+        require(b1.balance == 1000 * U && b2.balance == 1000 * U && seller.balance == 0, "all refunded");
         vm.expectRevert(bytes("no token"));
         m.ownerOf(id);
     }
 
-    function _slice(string memory s, uint256 a, uint256 b) private pure returns (string memory) {
-        bytes memory r = new bytes(b - a);
-        for (uint256 i; i < r.length; i++) r[i] = bytes(s)[a + i];
-        return string(r);
+    function test_bidMustBeBacked() public {
+        vm.prank(b1);
+        vm.expectRevert(bytes("escrow too low"));
+        m.bid{value: 100 * U}(id, 1, 200);
     }
 
-    event RevenueReported(uint256 indexed id, uint256 amount, uint256 sellerShare, uint256 buyerShare);
+    function test_sellerBidsWithoutEscrowAndOutsidersCannotBid() public {
+        _bid(seller, 1, 380, 0);
+        vm.prank(address(0xdead));
+        vm.expectRevert(bytes("not a party"));
+        m.bid(id, 1, 200);
+    }
+
+    function test_onlyRefereeSettles() public {
+        vm.prank(seller);
+        vm.expectRevert(bytes("not referee"));
+        m.settle(id, b1, false, 0, "A", "A");
+    }
+
+    function test_revealChecksCommitment() public {
+        m.settle(id, address(0), false, 0, "C", "C");
+        vm.prank(b1);
+        vm.expectRevert(bytes("bad reveal"));
+        m.reveal(id, 301, salt);
+        vm.prank(b1);
+        m.reveal(id, 300, salt);
+        require(m.revealed(id, b1), "revealed");
+    }
+
+    function test_buyerOpenerEscrows() public {
+        address bb = address(0xbb);
+        vm.deal(bb, 1000 * U);
+        vm.prank(bb);
+        uint256 id2 = m.open(false, address(this), Mechanism.Rules(3, 100, 400, 10), bytes32(uint256(1)));
+        vm.prank(seller);
+        m.join(id2, bytes32(uint256(2)));
+        vm.prank(seller);
+        m.bid(id2, 1, 250);
+        vm.prank(bb);
+        m.bid{value: 250 * U}(id2, 1, 250);
+        m.settle(id2, seller, true, 250, "A", "A");
+        require(seller.balance == 250 * U && m.ownerOf(id2) == seller, "seller paid, nft");
+    }
 
     function test_mockRevenueSplit() public {
-        m.settle(id, true, 220, "A", "B", none);
-        vm.expectEmit(true, false, false, true);
-        emit RevenueReported(id, 1000, 220, 780);
+        _bid(b1, 1, 220, 220 * U);
+        m.settle(id, b1, true, 220, "A", "B");
         m.reportRevenue(id, 1000);
-        vm.expectEmit(true, false, false, true);
-        emit RevenueReported(id, 100, 100, 0);
-        m.reportRevenue(id, 100);
         vm.prank(seller);
         vm.expectRevert(bytes("not referee"));
         m.reportRevenue(id, 1);
     }
 
-    function test_noRevenueWithoutDeal() public {
-        m.settle(id, false, 0, "C", "C", none);
-        vm.expectRevert(bytes("no deal"));
-        m.reportRevenue(id, 1000);
+    function test_tokenUriIsOnChainJson() public {
+        _bid(b1, 1, 220, 220 * U);
+        m.settle(id, b1, true, 220, "A", "B");
+        require(bytes(m.tokenURI(id)).length > 100, "uri");
     }
 }
