@@ -40,4 +40,6 @@ test('arena match: clashing agents leave, the majority stands where the user doe
   // a tie goes to the default; nobody caring leaves the clause to the referee
   assert.deepStrictEqual(match(C, ['any'], { a: ['yes'], b: ['no'] }), { picks: ['no'], kept: ['b'], left: { a: 'Shipping included' } });
   assert.deepStrictEqual(match(C, ['any'], { a: ['any'] }).picks, ['any']);
+  // the user cares and every agent that stays agrees: both agreed
+  assert.deepStrictEqual(resolve(C, ['yes'], match(C, ['yes'], { a: ['yes'], b: ['no'] }).picks).terms[0].by, 'both');
 });

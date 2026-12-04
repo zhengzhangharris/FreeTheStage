@@ -27,14 +27,17 @@ function match(clauses, mine, others) {
   const ids = Object.keys(others), left = {};
   clauses.forEach((c, i) => ids.forEach(id => { if (!left[id] && clash(mine[i] || 'any', others[id][i] || 'any')) left[id] = c.label; }));
   const side = clauses.map((c, i) => {
-    if ((mine[i] || 'any') !== 'any') return 'any';
+    if ((mine[i] || 'any') !== 'any') return 'any'; // settled below, once we know who stays
     const live = ids.filter(id => !left[id]), n = v => live.filter(id => others[id][i] === v).length, y = n('yes'), no = n('no');
     if (!y && !no) return 'any';
     const v = y > no ? 'yes' : no > y ? 'no' : c.def || 'no';
     live.forEach(id => { if (clash(others[id][i], v)) left[id] = c.label; });
     return v;
   });
-  return { picks: side, kept: ids.filter(id => !left[id]), left };
+  const kept = ids.filter(id => !left[id]);
+  // where the user cares and every agent that stays picked the same, both sides agreed
+  clauses.forEach((c, i) => { const m = mine[i] || 'any'; if (m !== 'any' && kept.length && kept.every(id => others[id][i] === m)) side[i] = m; });
+  return { picks: side, kept, left };
 }
 
 const randomPicks = (n, rnd = Math.random) => Array.from({ length: n }, () => ['yes', 'no', 'any', 'any', 'any'][(rnd() * 5) | 0]);
