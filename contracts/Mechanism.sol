@@ -11,6 +11,12 @@ contract Mechanism {
         uint256 step;
     }
 
+    struct Offer {
+        uint8 round;
+        address bidder;
+        uint256 price;
+    }
+
     struct Negotiation {
         address referee;
         address seller;
@@ -34,6 +40,7 @@ contract Mechanism {
 
     event Created(uint256 indexed id, address indexed seller, address indexed buyer, Rules rules);
     event Committed(uint256 indexed id, address indexed party, bytes32 commitment);
+    event Bid(uint256 indexed id, uint8 round, address indexed bidder, uint256 price);
     event Settled(uint256 indexed id, bool deal, uint256 price, bytes1 sellerGrade, bytes1 buyerGrade);
     event Revealed(uint256 indexed id, address indexed party, uint256 value);
 
@@ -78,7 +85,8 @@ contract Mechanism {
         emit Committed(id, party, c);
     }
 
-    function settle(uint256 id, bool deal, uint256 price, bytes1 sellerGrade, bytes1 buyerGrade) external {
+    /// one tx after bidding: the full bid transcript is logged, then the outcome and grades are stored
+    function settle(uint256 id, bool deal, uint256 price, bytes1 sellerGrade, bytes1 buyerGrade, Offer[] calldata bids) external {
         Negotiation storage n = negotiations[id];
         require(msg.sender == n.referee, "not referee");
         require(!n.settled, "settled");
@@ -86,6 +94,7 @@ contract Mechanism {
         require(!deal || (price >= n.rules.minPrice && price <= n.rules.maxPrice), "price out of range");
         require(_isGrade(sellerGrade) && _isGrade(buyerGrade), "bad grade");
         (n.settled, n.deal, n.price, n.sellerGrade, n.buyerGrade) = (true, deal, deal ? price : 0, sellerGrade, buyerGrade);
+        for (uint256 i; i < bids.length; i++) emit Bid(id, bids[i].round, bids[i].bidder, bids[i].price);
         emit Settled(id, deal, n.price, sellerGrade, buyerGrade);
     }
 

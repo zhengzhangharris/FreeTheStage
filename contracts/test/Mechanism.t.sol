@@ -6,6 +6,7 @@ import {Mechanism} from "../Mechanism.sol";
 interface Vm {
     function prank(address) external;
     function expectRevert(bytes calldata) external;
+    function expectEmit(bool, bool, bool, bool) external;
 }
 
 contract MechanismTest {
@@ -16,6 +17,7 @@ contract MechanismTest {
     bytes32 sSalt = keccak256("seller salt");
     bytes32 bSalt = keccak256("buyer salt");
     uint256 id;
+    Mechanism.Offer[] none;
 
     function setUp() public {
         m = new Mechanism();
@@ -27,7 +29,7 @@ contract MechanismTest {
     }
 
     function test_fullFlow() public {
-        m.settle(id, true, 220, "A", "B");
+        m.settle(id, true, 220, "A", "B", none);
         vm.prank(seller);
         m.reveal(id, 150, sSalt);
         vm.prank(buyer);
@@ -38,7 +40,7 @@ contract MechanismTest {
     }
 
     function test_wrongRevealFails() public {
-        m.settle(id, false, 0, "C", "C");
+        m.settle(id, false, 0, "C", "C", none);
         vm.prank(seller);
         vm.expectRevert(bytes("bad reveal"));
         m.reveal(id, 151, sSalt);
@@ -53,12 +55,12 @@ contract MechanismTest {
     function test_onlyRefereeSettles() public {
         vm.prank(buyer);
         vm.expectRevert(bytes("not referee"));
-        m.settle(id, true, 220, "A", "A");
+        m.settle(id, true, 220, "A", "A", none);
     }
 
     function test_priceMustFollowRules() public {
         vm.expectRevert(bytes("price out of range"));
-        m.settle(id, true, 500, "A", "A");
+        m.settle(id, true, 500, "A", "A", none);
     }
 
     function test_cannotRecommit() public {
@@ -86,5 +88,18 @@ contract MechanismTest {
         uint256 id2 = m.open(seller, buyer, Mechanism.Rules(3, 0, 500, 10), bytes32(uint256(1)), bytes32(uint256(2)));
         Mechanism.Negotiation memory n = m.get(id2);
         require(n.referee == address(this) && n.sellerCommit == bytes32(uint256(1)) && n.buyerCommit == bytes32(uint256(2)), "open");
+    }
+
+    event Bid(uint256 indexed id, uint8 round, address indexed bidder, uint256 price);
+
+    function test_settleLogsEveryBid() public {
+        Mechanism.Offer[] memory bids = new Mechanism.Offer[](2);
+        bids[0] = Mechanism.Offer(1, buyer, 180);
+        bids[1] = Mechanism.Offer(2, buyer, 220);
+        vm.expectEmit(true, true, false, true);
+        emit Bid(id, 1, buyer, 180);
+        vm.expectEmit(true, true, false, true);
+        emit Bid(id, 2, buyer, 220);
+        m.settle(id, true, 220, "A", "B", bids);
     }
 }
