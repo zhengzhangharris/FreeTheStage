@@ -4,6 +4,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const { playRound, openaiModel, claudeModel, scriptedModel } = require('./src/agents.js');
 const { decisionLog } = require('./src/hcs.js');
+const { contractNft } = require('./src/hts.js');
 const { chain: makeChain } = require('./src/onchain.js');
 
 try { process.loadEnvFile(path.join(__dirname, '.env')); } catch {}
@@ -17,7 +18,7 @@ if (process.env.OPENAI_API_KEY) {
   model = claudeModel(new Anthropic());
   AI = 'claude-haiku-5-5';
 }
-const hcs = decisionLog(), chain = makeChain();
+const hcs = decisionLog(), chain = makeChain(), nft = chain && contractNft();
 const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8' };
 const send = (res, code, body, type = 'application/json') => { res.writeHead(code, { 'content-type': type }); res.end(type === 'application/json' ? JSON.stringify(body) : body); };
 const readJson = req => new Promise((ok, no) => { let b = ''; req.on('data', c => (b += c)); req.on('end', () => { try { ok(JSON.parse(b)); } catch (e) { no(e); } }); });
@@ -46,7 +47,13 @@ http.createServer(async (req, res) => {
       }
       if (url.pathname === '/api/finish' && run) { chain.finish(run); return send(res, 200, { ok: true }); }
       if (url.pathname === '/api/settle' && run) {
-        chain.settle(run, body).then(() => hcs?.submit({ n: run.key, id: run.id?.toString() ?? null, act: body.deal ? 'settled' : 'no deal', price: body.deal ? body.price : null, grades: body.grades }));
+        chain.settle(run, body, async (ok, units) => {
+          const id = run.id.toString(), seq = await hcs?.submit({ n: run.key, id, act: body.deal ? 'settled' : 'no deal', price: body.deal ? body.price : null, grades: body.grades });
+          if (!ok || !body.deal || !nft) return;
+          const seller = run.sells ? run.me : body.winner, g = body.grades;
+          run.nft = await nft.mint(`ARENA v5 #${id} ${units}u ${g.seller}${g.buyer}${seq ? ` hcs:${hcs.topic}#${seq}` : ''}`, process.env[`AGENT_${seller.toUpperCase()}_ACCOUNT_ID`]);
+          run.txs.push({ label: `Contract NFT minted on HTS (${nft.token} #${run.nft.serial})`, url: run.nft.mintTx }, { label: `Contract NFT sent to the seller (${seller})`, url: run.nft.transferTx });
+        });
         return send(res, 200, { ok: true });
       }
       if (url.pathname === '/api/revenue' && run) { chain.revenue(run, body.amount); return send(res, 200, { ok: true }); }

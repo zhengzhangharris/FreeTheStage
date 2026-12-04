@@ -116,13 +116,15 @@ function chain() {
     }));
   }
 
-  function settle(run, { winner, deal, price, grades }) {
+  // after(ok, units) runs inside the same step (HCS record, HTS contract NFT) before the run is marked done
+  function settle(run, { winner, deal, price, grades }, after) {
     finish(run);
     return step(run, async () => {
       if (run.id == null) return;
       const p = deal ? clampU(run, price) : 0;
-      await send(run, deal ? 'Settlement: pay seller, refund the rest, mint contract NFT' : 'Settlement: no deal, refund all escrow',
+      const ok = await send(run, deal ? 'Settlement: pay seller, refund the rest, record the deal' : 'Settlement: no deal, refund all escrow',
         () => as('referee').settle(run.id, deal ? wallet(winner).address : e.ZeroAddress, deal, p, e.hexlify(e.toUtf8Bytes(grades.seller)), e.hexlify(e.toUtf8Bytes(grades.buyer))));
+      await after?.(!!ok, p).catch(err => run.errors.push(err.message));
       run.done = true;
     });
   }
@@ -131,7 +133,7 @@ function chain() {
 
   const status = run => ({ id: run.id?.toString() ?? null, done: run.done, txs: run.txs, errors: run.errors,
     benchmark: run.verified ? { price: run.bench.price, floor: run.bench.floor, cap: run.bench.cap, unit: '$10' } : null,
-    nft: run.done && run.id != null ? `https://hashscan.io/testnet/contract/${ADDRESS}` : null });
+    contract: run.done && run.id != null ? `https://hashscan.io/testnet/contract/${ADDRESS}` : null, nft: run.nft || null });
 
   return { ADDRESS, runs, open, bids, finish, settle, revenue, status, address: id => wallet(id).address };
 }
