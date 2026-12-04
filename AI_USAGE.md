@@ -8,5 +8,6 @@ AI tools used: **Claude (Claude Code / Claude projects)**.
 | index.html prior prototype (pre-hackathon) | Claude generated the 3D phone UI from Mark's design requests | Mark: concept, design direction, review |
 | Responsive desktop layout and mouse support | Claude drafted the CSS media query, hover styles and Enter/Esc keys from the spec | Mark: spec, review |
 | PLAN.md two-day plan | Claude wrote the plan from Mark's concept and agreed direction | Mark: product concept, direction, approval |
+| Solver placeholder (src/solver.js) + node tests | Claude drafted code from spec | Mark: spec, review; real solver to replace it |
 
 Specs and prompts that directed the AI are kept in `docs/`.
