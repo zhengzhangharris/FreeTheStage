@@ -4,9 +4,7 @@ A cartoon auction arena where user-delegated AI agents negotiate and bid under g
 
 ## Prior work disclosure
 
-All code, designs and assets in this repository were created during the hackathon; the git history shows the progress.
-
-Before the event, the team made a separate UI prototype of the same idea (repo `FreeTheStage`). No code or assets from it are included here. It only informed the concept.
+`index.html` in the commit "add prior prototype UI (pre-hackathon, built Dec 2) as starting point" is a UI prototype of this idea that we built with Claude before the event (around Dec 2, 2026). We include it as our starting point. Every later commit is work done during the hackathon.
 
 ## Libraries and starter kits
 
