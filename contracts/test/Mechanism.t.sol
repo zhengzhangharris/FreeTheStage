@@ -102,4 +102,28 @@ contract MechanismTest {
         emit Bid(id, 2, buyer, 220);
         m.settle(id, true, 220, "A", "B", bids);
     }
+
+    function test_dealMintsContractNft() public {
+        m.settle(id, true, 220, "A", "B", none);
+        require(m.ownerOf(id) == seller && m.balanceOf(seller) == 1, "minted to seller");
+        string memory uri = m.tokenURI(id);
+        require(bytes(uri).length > 100, "uri");
+        require(keccak256(bytes(_slice(uri, 0, 27))) == keccak256("data:application/json;utf8,"), "data uri");
+        vm.prank(seller);
+        m.transferFrom(seller, buyer, id);
+        require(m.ownerOf(id) == buyer, "transfer");
+    }
+
+    function test_noDealNoNft() public {
+        m.settle(id, false, 0, "C", "C", none);
+        require(m.balanceOf(seller) == 0, "no mint");
+        vm.expectRevert(bytes("no token"));
+        m.ownerOf(id);
+    }
+
+    function _slice(string memory s, uint256 a, uint256 b) private pure returns (string memory) {
+        bytes memory r = new bytes(b - a);
+        for (uint256 i; i < r.length; i++) r[i] = bytes(s)[a + i];
+        return string(r);
+    }
 }

@@ -17,5 +17,6 @@ AI tools used: **Claude (Claude Code / Claude projects)**.
 | Wallet connect + sealed valuation on Hedera (src/chain.js, index.html) | Claude drafted code from spec and tested it on testnet | Mark: spec, testnet account, review |
 | commitFor + one-tx open() in Mechanism.sol, tests | Claude drafted code from spec | Mark: spec, review |
 | Bid event log in the single settle tx, tests | Claude drafted code from spec | Mark: spec, review |
+| Minimal ERC-721 contract NFT minted in settle on deal, on-chain tokenURI, tests | Claude drafted code from spec | Mark: spec, review |
 
 Specs and prompts that directed the AI are kept in `docs/`.
