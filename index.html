@@ -259,6 +259,17 @@ input[type=range]::-moz-range-thumb{width:24px;height:24px;border-radius:50%;bac
 .void .seal{color:#5c6470;border-color:#5c6470}.void h3{color:#5c6470}
 .paper.void{filter:saturate(.6)}
 .paper .cta{align-self:stretch;margin-top:4px;font-size:19px;padding:10px}
+/* desktop: stage on the left, controls in a side panel */
+@media (hover:hover){.tile:not([aria-pressed="true"]):hover{background:#38457f;border-color:var(--line)}.cta:hover{filter:brightness(1.08)}.cta:not(:active):hover{transform:translateY(-2px)}}
+@media (min-width:900px) and (orientation:landscape){
+  body{padding-block:20px}
+  .wrap{max-width:none;display:grid;grid-template-columns:auto minmax(360px,440px);justify-content:center;align-items:start;gap:16px 28px}
+  h1{grid-column:1/-1;font-size:42px}
+  .stage{grid-area:2/1;width:min(calc((100vh - 130px)/1.08),calc(100vw - 560px),900px)}
+  .deck{grid-area:2/2;padding:20px;gap:18px}
+  .step h2{font-size:20px}
+  #log{max-height:calc(100vh - 330px)}
+}
 @media (prefers-reduced-motion:reduce){.char svg,.sway,.beam,.crowd,.cloud,#lootfx,#lobChamp svg,.hud::after{animation:none}}
 </style>
 
@@ -615,6 +626,11 @@ $('#start').onclick=async()=>{
   }
   $('#seeC').hidden=$('#again').hidden=false;$('#seeC').click();busy=false;
 };
+addEventListener('keydown',e=>{
+  const v=$('#veil'),d=document.querySelector('.deck:not([hidden])');
+  if(e.key==='Escape')(v.hidden?d?.querySelector('.cta.alt[data-to],#back:not([hidden])'):$('#closeC'))?.click();
+  else if(e.key==='Enter'&&!e.target.closest('button'))(v.hidden?[...d.querySelectorAll('.cta:not(.alt)')].find(b=>!b.hidden):$('#closeC'))?.click();
+});
 </script>
 
 </body></html>
