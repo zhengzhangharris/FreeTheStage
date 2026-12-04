@@ -1,10 +1,10 @@
-// Runs a negotiation on the Mechanism v5 contract with each agent signing from its own Hedera account. The referee's
+// Runs a negotiation on the Mechanism v6 contract with each agent signing from its own Hedera account. The referee's
 // protocol is stored at open and enforced by the contract; the referee commits to the SPE benchmark and verifies it after reveal.
 // Game dollars map to on-chain units: $10 = 1 unit = 0.01 HBAR. The referee (operator in .env) settles.
 const e = require('ethers');
 const { spePrice } = require('./solver.js');
 
-const ADDRESS = '0x942E89ECEc86Dbff936159ED3243125d5d000591';
+const ADDRESS = '0x2Eb67b3AD6bC4f1F0928b02b56545085A6d99E1E';
 const RULES = '(uint8 rounds,bool sellerFirst,bool alternating,uint8 objective,uint16 deltaBps,uint256 minPrice,uint256 maxPrice,uint256 step)';
 const ABI = [
   `function open(bool sells,address referee,${RULES} rules,bytes32 commitment,bytes32 benchmarkCommit) returns (uint256)`,

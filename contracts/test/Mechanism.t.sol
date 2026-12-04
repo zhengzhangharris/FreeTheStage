@@ -66,7 +66,7 @@ contract MechanismTest {
         require(m.spePrice(250, 250, true, true, 5, 9000) == 250, "v8");
     }
 
-    function test_sellerAcceptsBestBuyerOfferPaysAndMints() public {
+    function test_sellerAcceptsBestBuyerOfferAndPays() public {
         _bid(seller, 1, 380, 0);
         _bid(b1, 2, 200, 200 * U);
         _bid(b2, 2, 210, 210 * U);
@@ -75,7 +75,7 @@ contract MechanismTest {
         require(seller.balance == 210 * U, "seller paid");
         require(b2.balance == 1000 * U - 210 * U && b1.balance == 1000 * U, "winner pays, loser refunded");
         require(address(m).balance == 0, "nothing stuck");
-        require(m.ownerOf(id) == seller, "nft to seller");
+        require(m.get(id).seller == seller && m.get(id).buyer == b2 && m.get(id).price == 210, "deal record");
     }
 
     function test_buyerAcceptsSellerAskWithEscrow() public {
@@ -142,8 +142,7 @@ contract MechanismTest {
         _bid(b2, 2, 220, 220 * U);
         m.settle(id, address(0), false, 0, "C", "C");
         require(b1.balance == 1000 * U && b2.balance == 1000 * U && seller.balance == 0, "all refunded");
-        vm.expectRevert(bytes("no token"));
-        m.ownerOf(id);
+        require(m.get(id).settled && !m.get(id).deal, "recorded as no deal");
     }
 
     function test_onlyRefereeSettlesAndVerifies() public {
@@ -204,15 +203,14 @@ contract MechanismTest {
         vm.prank(seller);
         m.accept(id2, 1, bb);
         m.settle(id2, seller, true, 250, "A", "A");
-        require(seller.balance == 250 * U && m.ownerOf(id2) == seller, "seller paid, nft");
+        require(seller.balance == 250 * U && m.get(id2).seller == seller, "seller paid");
     }
 
-    function test_mockRevenueSplitAndTokenUri() public {
+    function test_mockRevenueReportOnlyByReferee() public {
         _bid(seller, 1, 220, 0);
         _accept(b1, 1, seller, 220 * U);
         m.settle(id, b1, true, 220, "A", "B");
         m.reportRevenue(id, 1000);
-        require(bytes(m.tokenURI(id)).length > 100, "uri");
         vm.prank(seller);
         vm.expectRevert(bytes("not referee"));
         m.reportRevenue(id, 1);

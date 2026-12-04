@@ -55,7 +55,7 @@ Live agents on Hedera testnet:
 - `src/solver.js` turns both sides' private values into public rules (rounds, price range, minimum step) and a hidden benchmark range.
 - `src/judge.js` grades each agent A/B/C by how far the result landed from the benchmark; only letters come out, never numbers.
 - `src/agents.js` is the agents' brain and the guardrails. `src/onchain.js` runs one negotiation on the contract. `src/hcs.js` is the decision log. `src/kit.js` wraps Hedera Agent Kit. `src/hts.js` mints the deal contract NFT through Agent Kit.
-- `contracts/Mechanism.sol` is the on-chain mechanism: commit-reveal envelopes, HBAR escrow, payout and refunds, the deal record with grades (it still carries its earlier minimal ERC-721 token; the NFT shown in the app is the HTS one below), and the mock revenue report.
+- `contracts/Mechanism.sol` is the on-chain mechanism: commit-reveal envelopes, HBAR escrow, payout and refunds, the deal record with grades, and the mock revenue report.
 - Game dollars map to small on-chain amounts: $10 = 1 unit = 0.01 HBAR, so a $300 deal moves 0.3 HBAR.
 
 ## How the agents decide
@@ -91,11 +91,9 @@ Live agents on Hedera testnet:
 
 | Contract | Network | Address |
 |---|---|---|
-| `Mechanism` v5 (referee protocol enforced on-chain: turn order, one-sided/alternating, round limit; on-chain accept; public `spePrice()`; benchmark committed at open and verified after reveal) | Hedera testnet (chain id 296) | [`0x942E89ECEc86Dbff936159ED3243125d5d000591`](https://hashscan.io/testnet/contract/0x942E89ECEc86Dbff936159ED3243125d5d000591) |
-| `Mechanism` v4 (superseded: agents bid from their own accounts, HBAR escrow, payout/refund, contract NFT, grades) | Hedera testnet (chain id 296) | [`0xfd3eCCfE55667EB3183bb431fbd6869d87D4F549`](https://hashscan.io/testnet/contract/0xfd3eCCfE55667EB3183bb431fbd6869d87D4F549) |
-| `Mechanism` v3 (superseded) | Hedera testnet (chain id 296) | [`0x407DC2Ec7bB3D2D24c24AD89555934333EED1b67`](https://hashscan.io/testnet/contract/0x407DC2Ec7bB3D2D24c24AD89555934333EED1b67) |
-| `Mechanism` v2 (superseded) | Hedera testnet (chain id 296) | [`0x507051c3F4c629e34b7ff87F3d2104ECf97746D7`](https://hashscan.io/testnet/contract/0x507051c3F4c629e34b7ff87F3d2104ECf97746D7) |
-| `Mechanism` v1 (superseded) | Hedera testnet (chain id 296) | [`0x9Df522865495F97D08F584C8B9b2aFDb2aa926a2`](https://hashscan.io/testnet/contract/0x9Df522865495F97D08F584C8B9b2aFDb2aa926a2) |
+| `Mechanism` v6 (referee protocol enforced on-chain: turn order, one-sided/alternating, round limit; on-chain accept; public `spePrice()`; benchmark committed at open and verified after reveal; deal record with grades; the contract NFT is the HTS one below) | Hedera testnet (chain id 296) | [`0x2Eb67b3AD6bC4f1F0928b02b56545085A6d99E1E`](https://hashscan.io/testnet/contract/0x2Eb67b3AD6bC4f1F0928b02b56545085A6d99E1E) |
+
+Earlier testnet versions: see git history.
 
 **What is on-chain and what is not (referee).** Choosing the protocol runs off-chain on the local server, because it needs both sides' private valuations. The SPE formula itself is on-chain as the public pure function `spePrice()` (same integer math and test vectors as `src/solver.js`). The chosen protocol is stored at `open()` and enforced on every `bid()`/`accept()`, and the referee can only settle the deal that was accepted on-chain. The benchmark (SPE price) is committed as a hash at `open()`, before anyone bids. After the envelopes are revealed, `verifyBenchmark()` recomputes it from the revealed floor and cap and checks it against that commitment.
 
