@@ -60,5 +60,6 @@ AI tools used: **Claude (Claude Code / Claude projects)**.
 | Page: PAID REFEREE 0.05 ℏ tag on each agent at the referee step with its HashScan link (paying… while pending, marked unpaid on an outage, simulated offline), fee row on the rules card, Referee income in the details panel | Claude wrote | - |
 | README: x402 section (what is paid, by whom, which facilitator, outage behaviour, sample fee txs) and Libraries entry; .env.example fee and facilitator settings; shorter facilitator timeouts so an outage never holds a game long | Claude wrote | - |
 | Review fix: /api/revenue let any logged-in user with a run key make the referee send report txs again and again; now only a player of that game, once per deal | Claude found it in the code review and fixed it | - |
+| Review fix: a JSON body over 1 MB destroyed the socket and left the request promise pending; now it is drained and answered with an error | Claude found it in the code review and fixed it | - |
 
 Specs and prompts that directed the AI are kept in `docs/`.

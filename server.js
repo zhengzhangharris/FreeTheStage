@@ -43,7 +43,7 @@ async function payReferee(g) {
 }
 const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8' };
 const send = (res, code, body, type = 'application/json', head = {}) => { res.writeHead(code, { 'content-type': type, ...head }); res.end(type === 'application/json' ? JSON.stringify(body) : body); };
-const readJson = req => new Promise((ok, no) => { let b = ''; req.on('data', c => { b += c; if (b.length > 1e6) req.destroy(); }); req.on('end', () => { try { ok(JSON.parse(b || '{}')); } catch (e) { no(e); } }); });
+const readJson = req => new Promise((ok, no) => { let b = '', big = false; req.on('data', c => { if (big) return; b += c; if (b.length > 1e6) { big = true; b = ''; no(new Error('request too large')); } }); req.on('end', () => { try { ok(JSON.parse(b || '{}')); } catch (e) { no(e); } }); });
 const cookie = req => /(?:^|;\s*)arena=([0-9a-f]{48})/.exec(req.headers.cookie || '')?.[1];
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 
