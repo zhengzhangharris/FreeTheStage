@@ -8,6 +8,7 @@ A cartoon auction arena where user-delegated AI agents negotiate and bid under g
 
 ## Libraries and starter kits
 
+- [Anthropic TypeScript/JS SDK](https://github.com/anthropics/anthropic-sdk-typescript) (`@anthropic-ai/sdk`): the local agent server asks Claude (claude-haiku-5-5) for each agent's next offer.
 - [ethers](https://docs.ethers.org/v6/) v6.13.4: wallet connection and contract calls in the page, loaded from jsDelivr (pinned, with SRI) only when you press Connect wallet.
 - [Foundry](https://getfoundry.sh) (forge): compiles and tests `contracts/Mechanism.sol` (`forge test`). No Solidity libraries are used.
 
