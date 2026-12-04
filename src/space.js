@@ -1,0 +1,164 @@
+// The space: who is logged in, the public loot listings, every user's sealed order and the referee's matching.
+// Sealed numbers, clause picks and agent endpoints live only here. Clients only ever get the view* functions' output,
+// which never holds another user's private data (test/space.test.js checks every JSON response of the server).
+// Login is a placeholder (a handle and a champ, a random session token); real Moment login replaces it later.
+const crypto = require('node:crypto');
+const fs = require('node:fs');
+const path = require('node:path');
+const Solver = require('./solver.js');
+const Clauses = require('./clauses.js');
+const ids = require('./agent-ids.js');
+
+const CHAMPS = { tie: { name: 'Vaulty', style: 'hard' }, nuo: { name: 'Mochi', style: 'soft' }, gu: { name: 'Puffo', style: 'bluff' }, gen: { name: 'Echo', style: 'echo' }, ye: { name: 'Shade', style: 'snipe' } };
+const PRESETS = { cam: { name: 'Camera', base: 300 }, gtr: { name: 'Guitar', base: 450 }, shoe: { name: 'Kicks', base: 180 }, bot: { name: 'Robot', base: 800 }, gem: { name: 'Gem', base: 1500 } };
+const cut = (s, n) => String(s ?? '').trim().slice(0, n);
+const int = (v, lo = 1, hi = 100000) => { const n = Math.round(Number(v)); if (!Number.isFinite(n) || n < lo || n > hi) throw new Error('bad number'); return n; };
+const r10 = p => Math.round(p / 10) * 10;
+
+function space({ dir, window = 10000, now = Date.now, rnd = Math.random } = {}) {
+  const file = dir && path.join(dir, 'users.json');
+  const users = new Map(), tokens = new Map(), listings = new Map(), games = new Map();
+  let seq = 0, demo = false;
+  const id = p => `${p}${++seq}`;
+  try { for (const u of JSON.parse(fs.readFileSync(file, 'utf8'))) { users.set(u.id, u); tokens.set(u.token, u); seq = Math.max(seq, +u.id.slice(1) || 0); } } catch {}
+  const save = () => { if (!file) return; fs.mkdirSync(dir, { recursive: true }); fs.writeFileSync(file, JSON.stringify([...users.values()].filter(u => !u.bot).map(({ id, handle, champ, token }) => ({ id, handle, champ, token })))); };
+
+  function login(handle, champ) {
+    if (!CHAMPS[champ]) throw new Error('pick a champ');
+    const u = { id: id('u'), handle: cut(handle, 20) || 'guest', champ, token: crypto.randomBytes(24).toString('hex') };
+    users.set(u.id, u); tokens.set(u.token, u); save();
+    return u;
+  }
+  const byToken = t => tokens.get(t) || null;
+
+  // the user's current order (one at a time): the listing they sell, or the listing they bid on
+  const orderOf = u => [...listings.values()].find(l => l.status !== 'closed' && (l.seller === u.id || l.bids.has(u.id))) || null;
+  const extOf = x => (x && /^https?:\/\/\S+$/.test(x.url || '') ? { url: cut(x.url, 200), name: cut(x.name, 30) || 'own agent', uaid: cut(x.uaid, 200) } : null);
+  const picksOf = (p, n) => Array.from({ length: n }, (_, i) => (Clauses.PICKS.includes(p?.[i]) ? p[i] : 'any'));
+
+  function sell(u, b) {
+    if (orderOf(u)) throw new Error('you already have an order');
+    const key = PRESETS[b.loot?.key] ? b.loot.key : 'custom';
+    const img = /^\/uploads\/[0-9a-f]{64}\.jpg$/.test(b.loot?.img || '') ? b.loot.img : null;
+    const loot = key === 'custom' ? { key, name: cut(b.loot?.name, 40) || 'Mystery item', desc: cut(b.loot?.desc, 140), details: cut(b.loot?.details, 280), img } : { key, name: PRESETS[key].name, desc: '', details: '', img: null };
+    const clauses = (Array.isArray(b.clauses) ? b.clauses : []).slice(0, Clauses.MAX).map(c => ({ label: cut(c?.label, 40) || 'Untitled clause', def: 'no' }));
+    const floor = int(b.floor), goal = int(b.goal);
+    const l = { id: id('l'), seller: u.id, loot, clauses, scene: cut(b.scene, 8), at: now(), status: 'open', bids: new Map(), timer: null, game: null,
+      sealed: { goal, floor, picks: picksOf(b.picks, clauses.length), obj: b.obj === 'seller' ? 'seller' : 'fair', ext: extOf(b.ext) } };
+    listings.set(l.id, l);
+    if (demo && !u.bot) botsBid(l);
+    return l;
+  }
+
+  function bid(u, b) {
+    const l = listings.get(b.listing);
+    if (!l || l.status !== 'open') throw new Error('that listing is gone');
+    if (l.seller === u.id) throw new Error('that is your own listing');
+    if (orderOf(u)) throw new Error('you already have an order');
+    l.bids.set(u.id, { goal: int(b.goal), cap: int(b.cap), picks: picksOf(b.picks, l.clauses.length), ext: extOf(b.ext), at: now() });
+    schedule(l);
+    return l;
+  }
+
+  function cancel(u) {
+    const l = orderOf(u);
+    if (!l || l.status !== 'open') return false;
+    if (l.seller === u.id) { l.status = 'closed'; clearTimeout(l.timer); for (const b of l.bids.keys()) note(b, 'The seller took that listing down.'); }
+    else l.bids.delete(u.id);
+    return true;
+  }
+
+  const notes = new Map(), note = (uid, text) => notes.set(uid, text);
+  let onMatch = () => {};
+  // the referee matches a listing `window` ms after its first bid (or at once when the seller says go)
+  function schedule(l) { if (!l.timer) { l.due = now() + window; l.timer = setTimeout(() => referee(l), window); } }
+
+  // Matching: a buyer qualifies when the sealed ranges overlap (buyer's max >= seller's walk-away) and the clause picks
+  // don't clash (Clauses.match: clashing buyers leave; where the seller doesn't care, the buyers' majority stands). Each
+  // champ appears once per game. One matched buyer is a duel, several make an auction: the same flow.
+  function referee(l) {
+    clearTimeout(l.timer); l.timer = null;
+    if (l.status !== 'open') return null;
+    const s = users.get(l.seller), sealed = l.sealed, champs = new Set([s.champ]);
+    const cands = [...l.bids].filter(([uid, b]) => b.cap >= sealed.floor && !champs.has(users.get(uid).champ) && champs.add(users.get(uid).champ));
+    const M = Clauses.match(l.clauses, sealed.picks, Object.fromEntries(cands.map(([uid, b]) => [uid, b.picks])));
+    const kept = cands.filter(([uid]) => !M.left[uid]);
+    for (const uid of l.bids.keys()) if (!kept.some(([k]) => k === uid)) { l.bids.delete(uid); note(uid, `No match on “${l.loot.name}”: the referee could not pair your sealed order with the seller’s. Try another listing or change your order.`); }
+    if (!kept.length) return null;
+    const C = Clauses.resolve(l.clauses, sealed.picks, M.picks);
+    const lims = Object.fromEntries(kept.map(([uid, b]) => [users.get(uid).champ, b.cap]));
+    const [, top] = kept.reduce((a, b) => (b[1].cap > a[1].cap ? b : a));
+    const sol = Solver.solve({ seller: { value: sealed.goal, floor: sealed.floor }, buyer: { value: top.goal, cap: top.cap }, objective: sealed.obj });
+    const rules = { objective: sealed.obj, protocol: sol.protocol, candidates: sol.candidates, spe: sol.spe, benchmark: sol.benchmark, firstMover: sol.rules.firstMover, mode: sol.rules.mode,
+      rounds: sol.rules.rounds, step: Math.max(10, r10(sol.rules.step)), minPrice: sol.rules.minPrice, maxPrice: sol.rules.maxPrice, lims, clauses: l.clauses, terms: C.terms,
+      otherPicks: Object.fromEntries(kept.map(([uid, b]) => [users.get(uid).champ, b.picks])) };
+    const g = { id: id('g'), listing: l.id, seller: s.id, buyers: kept.map(([uid]) => uid), rules, rounds: [], done: false, end: null, chainKey: null, result: null,
+      brief: { role: 'sell', goal: sealed.goal, floor: sealed.floor, obj: sealed.obj, loot: l.loot, own: sealed.ext, scene: l.scene }, me: s.champ, rivals: kept.map(([uid]) => users.get(uid).champ),
+      agents: Object.fromEntries([[s.champ, { ...CHAMPS[s.champ], ext: sealed.ext }], ...kept.map(([uid, b]) => [users.get(uid).champ, { ...CHAMPS[users.get(uid).champ], goal: b.goal, ext: b.ext }])]) };
+    l.status = 'playing'; l.game = g.id; games.set(g.id, g);
+    onMatch(g);
+    return g;
+  }
+  const go = u => { const l = orderOf(u); if (l && l.seller === u.id && l.bids.size) return referee(l); return null; };
+  const finish = g => { g.done = true; listings.get(g.listing).status = 'closed'; };
+
+  // demo candidates: bot users that list loot and bid on new listings with random sealed numbers around the item's value
+  const BOTS = [['@luna', 'nuo'], ['@kai_07', 'gen'], ['@zora', 'ye'], ['@pixel', 'tie'], ['@mr.fox', 'gu']];
+  function setDemo(on) {
+    demo = !!on;
+    if (!demo) return;
+    for (const [handle, champ] of BOTS) if (![...users.values()].some(u => u.bot && u.handle === handle)) { const u = login(handle, champ); u.bot = true; tokens.delete(u.token); }
+    const bots = [...users.values()].filter(u => u.bot);
+    for (const [k, b] of [['gtr', bots[0]], ['bot', bots[1]]]) if (!orderOf(b)) {
+      const base = PRESETS[k].base, f = r10(base * (0.8 + rnd() * 0.15));
+      sell(b, { loot: { key: k }, clauses: Clauses.DEFAULTS, floor: f, goal: r10(f * 1.3), picks: Clauses.randomPicks(2, rnd), obj: 'fair' });
+    }
+    for (const l of listings.values()) if (l.status === 'open' && !users.get(l.seller).bot) botsBid(l);
+  }
+  function botsBid(l) {
+    const base = (PRESETS[l.loot.key] || { base: 300 }).base;
+    const free = [...users.values()].filter(u => u.bot && !orderOf(u) && u.id !== l.seller).sort(() => rnd() - 0.5).slice(0, 1 + Math.floor(rnd() * 3));
+    free.forEach((u, i) => setTimeout(() => { if (l.status === 'open' && !orderOf(u)) { const cap = r10(base * (0.95 + rnd() * 0.35)); l.bids.set(u.id, { goal: r10(cap * 0.8), cap, picks: Clauses.randomPicks(l.clauses.length, rnd), ext: null, at: now() }); schedule(l); } }, 800 + i * 900));
+  }
+
+  // ---- views: the only data that leaves the server ----
+  const pub = uid => { const u = users.get(uid); return { handle: u.handle, champ: u.champ, bot: !!u.bot, uaid: ids[u.champ]?.uaid ?? null }; };
+  function viewSpace(u) {
+    const open = [...listings.values()].filter(l => l.status === 'open');
+    const sellers = open.length, buyers = open.reduce((n, l) => n + l.bids.size, 0);
+    return { demo, counts: { total: sellers + buyers, sellers, buyers, online: [...users.values()].filter(x => !x.bot).length },
+      listings: open.map(l => ({ id: l.id, loot: l.loot, clauses: l.clauses.map(c => c.label), seller: pub(l.seller), bidders: l.bids.size, mine: l.seller === u.id, joined: l.bids.has(u.id) })) };
+  }
+  function viewMe(u) {
+    const l = orderOf(u), g = l?.game ? games.get(l.game) : [...games.values()].reverse().find(x => x.seller === u.id || x.buyers.includes(u.id));
+    const own = l && (l.seller === u.id ? { role: 'sell', listing: l.id, ...l.sealed, loot: l.loot, clauses: l.clauses } : { role: 'buy', listing: l.id, ...l.bids.get(u.id), loot: l.loot, clauses: l.clauses });
+    return { user: { handle: u.handle, champ: u.champ }, order: own || null, status: l ? (l.status === 'open' ? 'waiting' : 'playing') : 'none',
+      bidders: l && l.seller === u.id ? l.bids.size : null, due: l?.timer ? l.due : null, game: g && !(g.done && g.seen?.has(u.id)) ? g.id : null, note: notes.get(u.id) || null };
+  }
+  // one game as one participant sees it: their own side, the counterparts, public moves; prices of the protocols, the
+  // benchmark and the envelopes only once the game is over (they are revealed on-chain then)
+  function viewGame(u, gid) {
+    const g = games.get(gid);
+    if (!g || (g.seller !== u.id && !g.buyers.includes(u.id))) return null;
+    const sell = g.seller === u.id, me = u.champ, seller = users.get(g.seller).champ, R = g.rules;
+    const hide = e => (e.who === me ? e : (({ guard, asked, blocked, ...rest }) => rest)(e));
+    const mine = ev => ev.flatMap(e => {
+      if (sell) return [hide(e)];
+      if (e.type === 'accept' && e.who !== me && e.with !== me) return [{ who: seller, type: 'sold', price: e.price, say: 'Sold to another buyer!', source: 'rule' }];
+      return e.who === me || e.who === seller ? [hide(e)] : [];
+    });
+    const open = g.done;
+    const rules = { objective: R.objective, protocol: R.protocol, firstMover: R.firstMover, mode: R.mode, rounds: R.rounds, step: R.step, minPrice: R.minPrice, maxPrice: R.maxPrice,
+      clauses: R.clauses, terms: R.terms, left: {}, otherPicks: open ? R.otherPicks : {},
+      candidates: R.candidates.map(c => (open ? c : { firstMover: c.firstMover, mode: c.mode, rounds: c.rounds, chosen: c.chosen })),
+      ...(open && { benchmark: R.benchmark, spe: R.spe }) };
+    const counterparts = (sell ? g.buyers : [g.seller]).map(pub);
+    if (open) (g.seen ??= new Set()).add(u.id);
+    return { id: g.id, role: sell ? 'sell' : 'buy', me, counterparts, loot: g.brief.loot, scene: g.brief.scene, rules, rounds: g.rounds.map(mine), done: g.done, result: g.result, chainKey: g.chainKey };
+  }
+
+  return { CHAMPS, users, listings, games, login, byToken, sell, bid, cancel, go, referee, finish, setDemo, viewSpace, viewMe, viewGame,
+    set onMatch(f) { onMatch = f; } };
+}
+
+module.exports = { space, CHAMPS };

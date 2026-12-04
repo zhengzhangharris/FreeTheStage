@@ -1,0 +1,77 @@
+// Runs the real server (scripted agents, no chain) with two logged-in users and checks that no JSON response ever hands
+// one user the other's private data: sealed numbers, clause picks, agent endpoint or session token.
+const test = require('node:test');
+const assert = require('node:assert');
+const { spawn } = require('node:child_process');
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
+
+const PORT = 18000 + Math.floor(Math.random() * 1000), base = `http://127.0.0.1:${PORT}`;
+const PRIVATE_KEYS = ['goal', 'floor', 'cap', 'picks', 'lims', 'sealed', 'ext', 'token', 'benchmark', 'spe', 'agents', 'brief', 'bids'];
+const keysOf = (v, out = new Set()) => { if (v && typeof v === 'object') for (const [k, x] of Object.entries(v)) { out.add(k); keysOf(x, out); } return out; };
+
+function client() {
+  let jar = '';
+  const call = async (p, body) => {
+    const res = await fetch(base + p, { method: body ? 'POST' : 'GET', headers: { 'content-type': 'application/json', cookie: jar }, body: body && JSON.stringify(body) });
+    const set = res.headers.get('set-cookie');
+    if (set) jar = set.split(';')[0];
+    return { status: res.status, json: await res.json(), raw: set };
+  };
+  return { call, seen: [] };
+}
+
+test('two users: sealed orders stay private, the referee matches them and both see only their own side', { timeout: 60000 }, async t => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'arena-'));
+  const srv = spawn(process.execPath, ['server.js'], { cwd: path.join(__dirname, '..'), env: { ...process.env, ARENA_ENV: 'none', OPENAI_API_KEY: '', HCS_TOPIC_ID: '', HEDERA_PRIVATE_KEY: '', PORT, ARENA_DATA: dir, MATCH_WINDOW_MS: '300', ROUND_PAUSE_MS: '0' }, stdio: 'ignore' });
+  t.after(() => srv.kill());
+  for (let i = 0; i < 50; i++) { try { await fetch(base + '/api/health'); break; } catch { await new Promise(r => setTimeout(r, 100)); } }
+
+  const A = client(), B = client();
+  const seen = { A: [], B: [] }, log = (who, r) => (seen[who].push(r.json), r);
+  assert.strictEqual((await A.call('/api/space')).status, 401, 'the space needs a login');
+  const la = await A.call('/api/login', { handle: 'alice', champ: 'gu' });
+  assert.match(la.raw, /HttpOnly/);
+  assert.ok(!JSON.stringify(la.json).includes(la.raw.split('=')[1].split(';')[0]), 'the token is only in the httpOnly cookie');
+  await B.call('/api/login', { handle: 'bob', champ: 'tie' });
+
+  // Alice sells with distinctive private numbers and picks; Bob sees the listing but none of it
+  const sell = { loot: { key: 'custom', name: 'Signed guitar', desc: 'after the show', details: 'scratch', img: null }, clauses: [{ label: 'Shipping included' }, { label: 'Returns allowed' }],
+    goal: 517, floor: 333, picks: ['yes', 'any'], obj: 'fair', ext: { url: 'http://localhost:9/secret-agent', name: 'alice-bot' } };
+  const { json: { listing } } = log('A', await A.call('/api/sell', sell));
+  const sp = log('B', await B.call('/api/space')).json;
+  assert.strictEqual(sp.counts.sellers, 1);
+  assert.deepStrictEqual(sp.listings[0].clauses, ['Shipping included', 'Returns allowed']);
+  log('B', await B.call('/api/bid', { listing, goal: 401, cap: 469, picks: ['any', 'no'] }));
+  log('A', await A.call('/api/space')); log('A', await A.call('/api/me'));
+  const mineA = (await A.call('/api/me')).json;
+  assert.strictEqual(mineA.order.floor, 333, 'a user does get their own sealed order back');
+  assert.strictEqual(mineA.bidders, 1);
+
+  let me;
+  for (let i = 0; i < 100; i++) { me = log('B', await B.call('/api/me')).json; if (me.game) break; await new Promise(r => setTimeout(r, 100)); }
+  assert.ok(me.game, 'the referee matched the two orders');
+  let gB, gA;
+  for (let i = 0; i < 200; i++) { gB = log('B', await B.call('/api/game?id=' + me.game)).json; gA = log('A', await A.call('/api/game?id=' + me.game)).json; if (gB.done && gA.done) break; await new Promise(r => setTimeout(r, 100)); }
+  assert.ok(gB.done);
+  assert.deepStrictEqual([gA.role, gB.role, gA.me, gB.me], ['sell', 'buy', 'gu', 'tie']);
+  assert.deepStrictEqual(gB.counterparts.map(c => c.handle), ['alice']);
+  assert.deepStrictEqual(gB.rules.terms.map(t => [t.label, t.value]), [['Shipping included', 'yes'], ['Returns allowed', 'no']]);
+  assert.strictEqual((await (await fetch(base + '/api/game?id=' + me.game)).json()).error, 'log in first');
+
+  // every response either user got: no private keys of the other side (own /api/me order excepted, reveal after the game excepted)
+  const scrub = (j, own) => { const c = JSON.parse(JSON.stringify(j)); if (own) delete c.order; if (c.done) { delete c.rules?.benchmark; delete c.rules?.spe; delete c.rules?.otherPicks; } return c; };
+  for (const [who, list] of Object.entries(seen)) for (const j of list) {
+    const k = [...keysOf(scrub(j, true))].filter(x => PRIVATE_KEYS.includes(x));
+    assert.deepStrictEqual(k, [], `${who} got private keys ${k} in ${JSON.stringify(j).slice(0, 200)}`);
+  }
+  // Bob never saw Alice's agent endpoint or her walk-away, dream or picks before the reveal
+  const bobBefore = JSON.stringify(seen.B.filter(j => !j.done).map(j => scrub(j)));
+  for (const secret of ['secret-agent', '"yes","any"']) // the own agent's display name is public (it shows in the move log); its URL is not
+    assert.ok(!bobBefore.includes(secret), secret);
+  for (const n of [333, 517]) assert.ok(!new RegExp(`"(goal|floor|cap|value)":${n}\\b`).test(bobBefore), String(n));
+  for (const j of seen.B) for (const ev of (j.rounds || []).flat()) if (ev.who === 'gu') assert.ok(!('guard' in ev) && !('asked' in ev), 'no guardrail details of the other side');
+  // after the game both see the verdict data
+  assert.ok(gB.rules.benchmark && gA.rules.benchmark && gB.result);
+});
