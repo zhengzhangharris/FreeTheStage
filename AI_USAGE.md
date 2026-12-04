@@ -32,5 +32,6 @@ AI tools used: **Claude (Claude Code / Claude projects)**.
 | README: setup steps, architecture diagram, how agents decide (prompt inputs, code guardrails, judge vs benchmark, HCS audit), sample testnet run | Claude drafted the docs from the code and the testnet run | Mark: spec, review |
 | Champ agent decides accept/counter/pass with the model; code blocks accepts outside the owner's range and records them as clamps; safe-rule fallback; ACCEPTED · reason in page, log and HCS; tests; testnet run | Claude drafted code, tests and docs from spec and ran it on testnet | Mark: spec |
 | DUEL mode: Party A and Party B each enter a private brief (hand-over screen), two GPT agents negotiate live with per-side guardrails, either side may accept; contract reveals both envelopes; tests and testnet run | Claude drafted code, tests and docs from spec and ran it on testnet | Mark: spec |
+| Referee solver (placeholder): objectives (seller / fair), 16 candidate protocols, backward-induction SPE per protocol in integer math, protocol choice, shared test vectors | Claude drafted code and tests from spec | Mark: spec, real solver to come |
 
 Specs and prompts that directed the AI are kept in `docs/`.

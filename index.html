@@ -568,7 +568,7 @@ window.ArenaAI={
     const top=(sell?Math.max:Math.min)(...Object.values(lims)),me=sell?{value:b.goal,floor:b.floor}:{value:b.goal,cap:b.floor};
     const {rules:s,benchmark}=Solver.solve(sell?{seller:me,buyer:d?{value:d.goal,cap:d.cap}:{value:top,cap:top}}:{seller:{value:top,floor:top},buyer:me});
     const game={profit:sell?'Going-up auction':'Price-drop duel',fast:'Speed haggle',safe:'Secret bids, then showdown'}[b.obj];
-    return {duel:!!d,game,first:d?'Party B makes the first offer':matched.length>1?pick(['Rivals bid first','Gavelton draws a name','Shyest bidder goes first']):'Rival makes the first offer',rounds:s.rounds,
+    return {duel:!!d,game,first:d?'Party B makes the first offer':matched.length>1?pick(['Rivals bid first','Gavelton draws a name','Shyest bidder goes first']):'Rival makes the first offer',rounds:s.rounds||5,
       rotate:matched.length>1&&Math.random()<.5,step:Math.max(10,r10(s.step)),minPrice:s.minPrice,maxPrice:s.maxPrice,fail:'No deal if the walk-away line is never reached',lims,benchmark};
   },
   async playRound({brief:b,rules:r,round:n,me,rivals,best,memo}){
