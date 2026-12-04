@@ -266,6 +266,9 @@ input[type=range]::-moz-range-thumb{width:24px;height:24px;border-radius:50%;bac
 .pk button[aria-pressed="true"]{border-color:var(--gold);background:#3d4b8c;color:var(--gold)}.crow input[readonly]{opacity:.8}
 .match .tile.gone{opacity:.35;text-decoration:line-through}.clauses{list-style:none;padding:0;margin:6px 0;text-align:left;font:500 14px/1.3 var(--body)}.clauses li{margin:4px 0}.clauses small{display:block;opacity:.75;font-size:12px}
 .hint.warn::after{content:' Needs the local server (node server.js): offline, the scripted agent plays.';color:var(--coral)}
+.lcard{display:grid;grid-template-columns:56px 1fr auto;gap:10px;align-items:center;background:var(--panel2);border:3px solid var(--line);border-radius:14px;padding:8px 10px;margin-top:8px}
+.lcard svg,.lcard img{width:56px;height:56px;object-fit:cover;border-radius:10px}.lcard b{display:block;font:400 17px var(--display)}.lcard small{display:block;font:500 12px/1.3 var(--body);color:var(--dim)}
+.lcard .cta{font-size:15px;padding:9px 12px}.lcard.mine{border-color:var(--gold)}.hint.note{color:var(--gold);text-align:center}#waitP p{margin:6px 0;text-align:center}
 .cform label.cta{text-align:center;cursor:pointer}.hint{margin:0;font:500 13px var(--body);color:var(--dim)}
 .rcard .lootline{display:flex;align-items:center;gap:8px}.rcard .lootline svg,.rcard .lootline img{width:40px;height:40px;object-fit:cover;border-radius:8px;flex:none}
 .coin{font:400 38px var(--display);color:#4a2a00;background:var(--gold);border:4px solid #4a2a0e;border-radius:50%/60%;padding:6px 26px;transform:rotate(2deg);
@@ -342,14 +345,10 @@ input[type=range]::-moz-range-thumb{width:24px;height:24px;border-radius:50%;bac
 
   <section class="deck" id="st1">
     <p class="party" hidden></p>
-    <div class="step" id="modeStep"><h2>HOW DO YOU PLAY?</h2><div class="row" id="modeRow"></div></div>
-    <div class="step"><h2><i>1</i>PICK YOUR CHAMP</h2><div class="row" style="--n:5" id="champRow"></div></div>
-    <div class="step cform" id="agentStep"><h2>🔌 YOUR AGENT’S BRAIN</h2><div class="row" style="--n:2" id="agentRow"></div>
-      <div id="extForm" hidden><input id="eUrl" maxlength="200" placeholder="https://… or http://localhost:8787" aria-label="Agent endpoint URL" inputmode="url">
-        <input id="eName" maxlength="30" placeholder="Display name (optional)" aria-label="Agent display name">
-        <input id="eUaid" maxlength="200" placeholder="HCS-14 UAID (optional)" aria-label="Agent UAID">
-        <p class="hint" id="eHint">Your champ keeps its look and Hedera account; your endpoint decides each move (JSON, 8 s timeout, else the built-in agent steps in). The guardrails still apply. Protocol: docs/agent-protocol.md</p></div></div>
-    <button class="cta" data-to="st2">TAKE THE STAGE!</button>
+    <div class="step cform" id="loginStep" hidden><h2>WHO ARE YOU?</h2><input id="handle" maxlength="20" placeholder="Your handle, e.g. mark" aria-label="Your handle">
+      <p class="hint">One login per browser (a stand-in for Moment login). To play the other side, open another browser profile, an incognito window, or a phone on the same Wi-Fi.</p></div>
+    <div class="step" id="champStep"><h2><i>1</i>PICK YOUR CHAMP</h2><div class="row" style="--n:5" id="champRow"></div></div>
+    <button class="cta" id="enter">TAKE THE STAGE!</button>
   </section>
   <section class="deck" id="st2" hidden>
     <p class="party" hidden></p>
@@ -376,13 +375,24 @@ input[type=range]::-moz-range-thumb{width:24px;height:24px;border-radius:50%;bac
     <div class="step cform" id="clauseStep"><h2>📜 CLAUSES</h2><div id="clauses"></div>
       <button type="button" class="cta alt" id="addC" style="font-size:16px">+ ADD A CLAUSE</button>
       <p class="hint">Clauses are fixed before any price talk. Same pick, or one side doesn’t care: that pick stands. Nobody cares: the referee’s default. YES against NO: no deal.</p></div>
+    <div class="step cform" id="agentStep"><h2>🔌 YOUR AGENT’S BRAIN</h2><div class="row" style="--n:2" id="agentRow"></div>
+      <div id="extForm" hidden><input id="eUrl" maxlength="200" placeholder="https://… or http://localhost:8787" aria-label="Agent endpoint URL" inputmode="url">
+        <input id="eName" maxlength="30" placeholder="Display name (optional)" aria-label="Agent display name">
+        <input id="eUaid" maxlength="200" placeholder="HCS-14 UAID (optional)" aria-label="Agent UAID">
+        <p class="hint" id="eHint">Your champ keeps its look and Hedera account; your endpoint decides each move (JSON, 8 s timeout, else the built-in agent steps in). The guardrails still apply. Protocol: docs/agent-protocol.md</p></div></div>
     <div class="step" id="goalStep"><h2>⚖️ THE REFEREE’S GOAL</h2><div class="row" id="objRow"></div></div>
     <div class="nav"><button class="cta alt" data-to="st3">BACK</button><button class="cta go" id="send" style="font-size:19px">TOSS TO THE REF!</button></div>
   </section>
-  <section class="deck" id="hand" hidden>
-    <p class="party b">PARTY B · BUYER</p>
-    <div class="hand"><b>🔒</b>Party A’s numbers are sealed and hidden.<br><strong>Pass the device to Party B.</strong><br>Party B picks a champ and sets what they will pay.</div>
-    <button class="cta" id="toB">I’M PARTY B</button>
+  <section class="deck" id="spaceP" hidden>
+    <div class="step"><h2 id="spCount">THE SPACE</h2><p class="hint" id="spSub"></p><div id="spList"></div></div>
+    <p class="hint note" id="spNote" hidden></p>
+    <button class="cta" id="sellBtn">📦 SELL SOMETHING</button>
+    <button class="cta alt" id="demoBtn">🤖 ADD DEMO CANDIDATES</button>
+  </section>
+  <section class="deck" id="waitP" hidden>
+    <div class="step"><h2 id="wTitle">SEALED ✓</h2><p id="wTxt"></p><p class="hint" id="wCount"></p></div>
+    <button class="cta go" id="goBtn" hidden>START NOW</button>
+    <button class="cta alt" id="cancelBtn">CANCEL MY ORDER</button>
   </section>
   <section class="deck" id="rulesP" hidden>
     <div class="step match"><h3 id="mStat"></h3><div class="row" style="--n:4" id="mList"></div></div>
@@ -500,8 +510,8 @@ const OBJ={fair:{name:'FAIREST DEAL',em:'⚖️',sub:'Split the gains evenly'},s
 const SCENE={tent:{name:'BIG TOP'},sky:{name:'CLOUD GARDEN'},neon:{name:'NEON GRID'}};
 const S={agent:'built',ext:{url:'',name:'',uaid:''},clauses:Clauses.DEFAULTS.map(c=>({...c})),picks:['any','any'],custom:{name:'',desc:'',details:'',img:null,sha:null},role:'sell',item:'cam',me:'nuo',obj:'fair',scene:'tent',goal:0,floor:0,mode:'arena',party:null};
 const BRAIN={built:{name:'BUILT-IN',sub:'GPT agent',em:'🧠'},own:{name:'MY OWN',sub:'Connect an endpoint',em:'🔌'}};
-const MODE={arena:{name:'ARENA',sub:'You vs matched agents',em:'🏟️'},duel:{name:'DUEL',sub:'Two people, two agents',em:'🤝'}};
-let partyA=null; // DUEL: Party A's sealed brief while Party B fills theirs
+// server mode: the logged-in user, the listing they bid on, their own sealed order and the live game
+const SV={user:null,listing:null,order:null,game:null,t:0};
 function tiles(row,key,map,html,big){
   $(row).innerHTML=Object.entries(map).map(([k,v])=>`<button type="button" class="tile${big?' big':''}" data-k="${k}" aria-pressed="${S[key]===k}">${html(k,v)}</button>`).join('');
   $(row).onclick=e=>{const b=e.target.closest('.tile');if(!b||busy)return;S[key]=b.dataset.k;
@@ -514,19 +524,7 @@ function prices(resetVals){
   $('#goal').value=S.goal;$('#floor').value=S.floor;$('#goalOut').textContent=cash(S.goal);$('#floorOut').textContent=cash(S.floor);
 }
 const objTiles=()=>tiles('#objRow','obj',OBJ,(k,v)=>`<span style="font-size:28px;line-height:1.2">${v.em}</span>${v.name}<small>${v.sub}</small>`);
-// DUEL: Party A sells, Party B buys; each side only ever sees its own numbers
-function partyUI(){
-  const duel=S.mode==='duel',B=S.party==='B';
-  document.querySelectorAll('.deck:not(#hand) .party').forEach(p=>{p.hidden=!duel;p.textContent=B?'PARTY B · BUYER':'PARTY A · SELLER';p.classList.toggle('b',B)});
-  $('#modeStep').hidden=B;$('#roleStep').hidden=duel;$('#goalStep').hidden=B;
-  $('#champRow').querySelectorAll('.tile').forEach(t=>t.disabled=B&&t.dataset.k===partyA?.me);
-}
 const champTiles=()=>tiles('#champRow','me',Object.fromEntries(AGENTS.map(a=>[a,CHARS[a]])),(k,v)=>svg(k)+v.name+`<small>${v.type}</small>`);
-function handOver(){
-  partyA={me:S.me,goal:S.goal,floor:S.floor,obj:S.obj,picks:S.picks,agent:S.agent,ext:S.ext};S.agent='built';S.ext={url:'',name:'',uaid:''};S.picks=S.clauses.map(()=>'any');S.party='B';S.role='buy';S.me=AGENTS.find(a=>a!==partyA.me);
-  champTiles();objTiles();prices(true);seat();lobby();partyUI();clauseUI();agentTiles();stage.classList.add('in-lobby');show('hand');
-}
-function resetDuel(){if(S.mode!=='duel')return;partyA=null;S.party=null;S.role='sell';S.picks=S.clauses.map(()=>'any');champTiles();objTiles();prices(true);partyUI();clauseUI()}
 // the loot on offer: a preset quick pick, or the user's own item (name, description, details, photo)
 const h=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'})[c]);
 const extOf=()=>S.agent==='own'&&/^https?:\/\/\S+$/.test(S.ext.url.trim())?{url:S.ext.url.trim(),name:S.ext.name.trim()||'my agent',uaid:S.ext.uaid.trim()}:null;
@@ -556,7 +554,7 @@ $('#cImg').onchange=async e=>{
 };
 const PK={yes:'YES',no:'NO',any:'DON’T CARE'},BY={both:'both sides agreed',seller:'set by the seller',buyer:'set by the buyer',referee:'nobody cared: the referee’s default'};
 function clauseUI(){
-  const B=S.party==='B';
+  const B=!!SV.listing;
   $('#clauses').innerHTML=S.clauses.map((c,i)=>`<div class="crow" data-i="${i}"><div><input maxlength="40" value="${h(c.label)}" aria-label="Clause ${i+1}"${B?' readonly':''}>${B?'':'<button type="button" class="x" aria-label="Remove clause">✕</button>'}</div>
     <div class="pk">${Clauses.PICKS.map(k=>`<button type="button" data-p="${k}" aria-pressed="${S.picks[i]===k}">${PK[k]}</button>`).join('')}</div></div>`).join('');
   $('#addC').hidden=B||S.clauses.length>=Clauses.MAX;
@@ -568,7 +566,7 @@ $('#addC').onclick=()=>{if(S.clauses.length<Clauses.MAX){S.clauses.push({label:'
 // the resolved clauses on the contract and verdict, with what each side picked (in ARENA: the winning agent's own picks)
 function clauseList(other){
   const T=rules?.terms||[],sell=brief.role==='sell',op=rules.otherPicks?.[other];if(!T.length)return'';
-  return `<ul class="clauses">${T.map((t,i)=>{const o=op?op[i]:sell?t.buyer:t.seller,[a,b]=sell?[t.seller,o]:[o,t.buyer];
+  return `<ul class="clauses">${T.map((t,i)=>{const o=op?op[i]:sell?t.buyer:t.seller,m=brief.picks?.[i]??(sell?t.seller:t.buyer),[a,b]=sell?[m,o]:[o,m];
     return `<li><b>📜 ${h(t.label)}: ${t.value==='yes'?'YES':'NO'}</b><small>seller: ${PK[a]} · buyer: ${PK[b]} · ${BY[t.by]}</small></li>`}).join('')}</ul>`;
 }
 function lobby(){const c=CHARS[S.me],e=$('#lobChamp');e.innerHTML=svg(S.me,'happy');$('#lobName').textContent=c.name.toUpperCase();$('#lobType').textContent=c.type.toUpperCase();$('#lobDesc').textContent=c.desc;$('#lobId').innerHTML=idTag(S.me);
@@ -577,7 +575,6 @@ function onPick(key){
   if(key==='me'){seat();lobby()}
   if(key==='agent')agentUI();
   if(key==='scene')stage.className=stage.className.replace(/sc-\w+/,'sc-'+S.scene);
-  if(key==='mode'){if(S.mode==='duel'&&S.role!=='sell'){S.role='sell';objTiles();prices(true)}partyUI()}
   if(key==='role')objTiles();
   if(key==='role'||key==='item'){prices(true);showLoot();anim('host','hop')}
 }
@@ -641,17 +638,16 @@ function renderChain(){
 }
 // the local agent server (node server.js) is optional: without it the page plays offline with scripted rivals
 let srv={};
-const api=(path,body)=>fetch('/api/'+path,body&&{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(body)}).then(r=>r.ok?r.json():Promise.reject(r.status));
+const api=(path,body)=>fetch('/api/'+path,body&&{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(body)}).then(async r=>r.ok?r.json():Promise.reject((await r.json().catch(()=>({}))).error||r.status));
 function watch(){
   clearTimeout(watch.t);const o=onchain;if(!o?.key)return;
   api('run?key='+o.key).then(r=>{if(o!==onchain)return;Object.assign(o,r);renderChain();renderBox();renderVerdict();if(!o.done||(box?.rev!=null&&!o.txs.some(t=>t.label.startsWith('Moment'))))watch.t=setTimeout(watch,2500)},()=>{watch.t=setTimeout(watch,5000)});
 }
-if(location.protocol.startsWith('http'))api('health').then(h=>{srv=h;const m=$('#mode');m.textContent=`LIVE AGENTS · ${h.ai.split(" ")[0].toUpperCase()}${h.chain?' · HEDERA':''}`;m.classList.add('on');agentUI()},()=>{});
+if(location.protocol.startsWith('http'))api('health').then(h=>{srv=h;const m=$('#mode');m.textContent=`LIVE AGENTS · ${h.ai.split(" ")[0].toUpperCase()}${h.chain?' · HEDERA':''}`;m.classList.add('on');agentUI();SV.user=h.user;if(SV.user){S.me=SV.user.champ;champTiles();seat();lobby()}formUI()},()=>{});
 (function init(){
   mood('host','idle');
   AGENTS.forEach((id,i)=>world.insertAdjacentHTML('beforeend',`<div class="char agent" id="c-${id}" style="--d:${i}"></div>`));
   champTiles();agentTiles();
-  tiles('#modeRow','mode',MODE,(k,v)=>`<span style="font-size:30px;line-height:1.2">${v.em}</span>${v.name}<small>${v.sub}</small>`);
   tiles('#sceneRow','scene',SCENE,(k,v)=>`<span class="sw sw-${k}"></span>${v.name}`);
   tiles('#roleRow','role',ROLE,(k,v)=>v.svg+v.name,1);
   tiles('#lootRow','item',LOOT,(k,v)=>v.svg+v.name);
@@ -669,21 +665,20 @@ const L={
 window.ArenaAI={
   // the exchange: returns the other users' agents matched to this order, 1 or more: [{id, owner}]
   async findMatch(b){
-    if(b.duel)return [{id:b.duel.b.me,owner:'PARTY B'}];
     const pool=AGENTS.filter(a=>a!==b.me).sort(()=>Math.random()-.5),names=['@luna','@kai_07','@mr.fox','@zora','@pixel','@bidbot'].sort(()=>Math.random()-.5);
     return pool.slice(0,1+(Math.random()*4|0)).map((id,i)=>({id,owner:names[i]}));
   },
   // the referee: solver picks the protocol that best meets the goal; the benchmark stays hidden until the verdict
   async generateRules(b,matched){
-    const sell=b.role==='sell',d=b.duel?.b,cl=b.clauses.map(c=>({...c,label:c.label.trim()||'Untitled clause'}));
-    // clauses before price. DUEL: Party B's real picks. ARENA: each matched agent's owner picked at random; clashing agents leave
-    const otherPicks=d?{[d.me]:d.picks}:Object.fromEntries(matched.map(m=>[m.id,Clauses.randomPicks(cl.length)]));
-    const M=d?{picks:d.picks,left:{}}:Clauses.match(cl,b.picks,otherPicks);matched=matched.filter(m=>!M.left[m.id]);
-    const C=Clauses.resolve(cl,sell?b.picks:M.picks,sell?M.picks:b.picks),base={duel:!!d,objective:b.obj,clauses:cl,terms:C.terms,left:M.left,otherPicks};
+    const sell=b.role==='sell',cl=b.clauses.map(c=>({...c,label:c.label.trim()||'Untitled clause'}));
+    // clauses before price: each matched agent's owner picked at random (the demo); clashing agents leave
+    const otherPicks=Object.fromEntries(matched.map(m=>[m.id,Clauses.randomPicks(cl.length)]));
+    const M=Clauses.match(cl,b.picks,otherPicks);matched=matched.filter(m=>!M.left[m.id]);
+    const C=Clauses.resolve(cl,sell?b.picks:M.picks,sell?M.picks:b.picks),base={objective:b.obj,clauses:cl,terms:C.terms,left:M.left,otherPicks};
     if(C.conflicts.length||!matched.length)return {...base,protocol:null,clash:C.conflicts[0]||{label:Object.values(M.left)[0]}};
-    const lims=d?{[d.me]:d.cap}:Object.fromEntries(matched.map(m=>[m.id,Math.round(sell?rnd(b.floor*.92,b.goal*1.12):rnd(b.goal*.9,b.floor*1.06))]));
+    const lims=Object.fromEntries(matched.map(m=>[m.id,Math.round(sell?rnd(b.floor*.92,b.goal*1.12):rnd(b.goal*.9,b.floor*1.06))]));
     const top=(sell?Math.max:Math.min)(...Object.values(lims)),me=sell?{value:b.goal,floor:b.floor}:{value:b.goal,cap:b.floor};
-    const sol=Solver.solve({...(sell?{seller:me,buyer:d?{value:d.goal,cap:d.cap}:{value:top,cap:top}}:{seller:{value:top,floor:top},buyer:me}),objective:b.obj});
+    const sol=Solver.solve({...(sell?{seller:me,buyer:{value:top,cap:top}}:{seller:{value:top,floor:top},buyer:me}),objective:b.obj});
     return {...base,protocol:sol.protocol,candidates:sol.candidates,spe:sol.spe,benchmark:sol.benchmark,
       firstMover:sol.rules.firstMover,mode:sol.rules.mode,rounds:sol.rules.rounds,step:Math.max(10,r10(sol.rules.step)),minPrice:sol.rules.minPrice,maxPrice:sol.rules.maxPrice,lims};
   },
@@ -694,20 +689,21 @@ window.ArenaAI={
 const NOPE=['No way!','Not even close. Try again!','My boss would faint. NO.'];
 ArenaAI.playRound=async function({brief:b,rules:r,round,me,rivals,memo}){
   memo.history??=[];
+  if(b.live)for(;;){const g=await api('game?id='+SV.game.id).catch(()=>null);if(g){SV.game=g;if(g.rounds[round-1])return say4(g.rounds[round-1]);if(g.done)return []}await sleep(1500)}
   const args={brief:b,rules:{...r,benchmark:undefined,candidates:undefined,spe:undefined},round,me,rivals,history:memo.history,
-    agents:Object.fromEntries([me,...rivals].map(id=>[id,{name:CHARS[id].name,style:CHARS[id].style,...(b.duel&&id!==me&&{goal:b.duel.b.goal}),ext:id===me?b.own:b.duel&&b.duel.b.own}]))};
-  let ev=null;
-  if(srv.ok)try{ev=await api('round',{key:onchain?.key,...args})}catch{}
-  ev??=await Agents.playRound(args,Agents.scriptedModel);
+    agents:Object.fromEntries([me,...rivals].map(id=>[id,{name:CHARS[id].name,style:CHARS[id].style}]))};
+  const ev=await Agents.playRound(args,Agents.scriptedModel);
   memo.history.push(...ev.map(e=>({round,who:e.who,type:e.type,price:e.price})));
-  return ev.map(e=>{
+  return say4(ev);
+};
+// the agents' lines: model decisions keep their own reason; scripted ones get a line in the champ's style
+const say4=ev=>ev.map(e=>{
     if(e.source!=='scripted')return e.type==='offer'?{...e,say:`${e.reason} <b>${cash(e.price)}</b>`}:e;
     return {...e,say:e.type==='offer'?pick(L[CHARS[e.who].style])(e.price):e.type==='accept'?`DEAL! <b>${cash(e.price)}</b>!`:e.type==='reject'?pick(NOPE):e.type==='pass'?pick(['I’ll sit this one out.','Hmm, let me think…']):e.say};
   });
-};
 
 /* ---------- flow ---------- */
-const PANELS=['st1','st2','st3','st4','hand','rulesP','live'];
+const PANELS=['st1','st2','st3','st4','spaceP','waitP','rulesP','live'];
 const show=id=>PANELS.forEach(p=>$('#'+p).hidden=p!==id);
 const toStage=()=>stage.scrollIntoView({behavior:'smooth',block:'start'});
 const MOVE={hard:['HMPH!','#5f7fa8','mad'],soft:['PLEASE?','#ff8fb0','hop'],bluff:['BIG TALK!','#ff9a3c','puff'],echo:['ME TOO!','#3fb57d','hop'],snipe:['ZAP!','#7d5fe0','dash']};
@@ -717,7 +713,7 @@ function clearStage(){
   world.style.setProperty('--ry','0deg');world.style.setProperty('--dz','0cqw');
 }
 document.querySelectorAll('[data-to]').forEach(b=>b.onclick=()=>{
-  if(busy)return;let to=b.dataset.to;if(S.party==='B')to={st2:'st4',st3:'st1'}[to]||to;const was=stage.classList.contains('in-lobby');
+  if(busy)return;let to=b.dataset.to;if(SV.listing&&to==='st3')return enterSpace();const was=stage.classList.contains('in-lobby');
   stage.classList.toggle('in-lobby',to==='st1');show(to);
   if(to==='st1'){hush();lobby()}
   else if(was){toStage();setTimeout(()=>{anim(S.me,'hop');mood('host','happy');anim('host','hop');say('host',`Welcome, ${CHARS[S.me].name}!`)},700)}
@@ -736,33 +732,32 @@ async function stepUp(r,txt){
   AGENTS.forEach(a=>el(a).classList.remove('act'));e.classList.add('act');anim(r.id,'hop');await sleep(600);
 }
 $('#spd').onclick=()=>{speed=speed===1?2.2:1;$('#spd').textContent=speed===1?'SPEED ×1':'SPEED ×2'};
-$('#back').onclick=()=>{if(busy)return;clearStage();if(!brief?.duel)return show('st3');
-  const b=brief.duel.b;partyA={me:brief.me,goal:brief.goal,floor:brief.floor,obj:brief.obj,picks:brief.picks,agent:brief.agent,ext:brief.ext};
-  Object.assign(S,{party:'B',role:'buy',me:b.me,goal:b.goal,floor:b.cap,picks:b.picks,agent:b.agent,ext:b.ext});champTiles();prices();seat();lobby();partyUI();clauseUI();show('st4')};
+$('#back').onclick=()=>{if(!busy){clearStage();show('st3')}};
 $('#restart').onclick=()=>$('#again').click();
-$('#toB').onclick=()=>{show('st1');lobby()};
-$('#again').onclick=()=>{resetDuel();clearStage();stage.classList.add('in-lobby');lobby();show('st1')};
+$('#again').onclick=()=>{clearStage();stage.classList.add('in-lobby');lobby();if(SV.user){SV.listing=SV.order=SV.game=null;return enterSpace()}show('st1')};
 $('#seeC').onclick=()=>{$('#veil').innerHTML=contract;$('#veil').hidden=false;renderChain();renderBox();$('#closeC').onclick=()=>$('#veil').hidden=true};
 
 // toss the order to the referee, then let the exchange find rivals
-$('#send').onclick=async()=>{
-  if(busy)return;if(S.mode==='duel'&&S.party!=='B')return handOver();
-  busy=true;
-  if(S.party==='B'){const b={me:S.me,goal:S.goal,cap:S.floor,obj:S.obj,picks:S.picks,agent:S.agent,ext:S.ext,own:extOf()};Object.assign(S,partyA,{role:'sell',party:null});brief={...S,custom:undefined,own:extOf(),loot:lootOf(),duel:{b}};prices();partyUI();clauseUI()}
-  else brief={...S,custom:undefined,own:extOf(),loot:lootOf()};rules=null;clearStage();toStage();
+$('#send').onclick=()=>{
+  if(busy)return;if(SV.user)return seal();
+  brief={...S,custom:undefined,own:extOf(),loot:lootOf()};present(()=>ArenaAI.findMatch(brief),found=>ArenaAI.generateRules(brief,found));
+};
+// the referee's matching on stage: the order flies to the referee, the counterparts walk on, the rules card comes out
+async function present(getFound,getRules){
+  busy=true;rules=null;clearStage();toStage();
   $('#mStat').textContent='CALLING THE EXCHANGE…';$('#mList').innerHTML='';$('#rules').hidden=$('#start').hidden=$('#back').hidden=true;show('rulesP');
   mood(brief.me,'happy');anim(brief.me,'hop');say(brief.me,'Here’s my order, ref!');
   await sleep(700);await fling('','envfx','me','ref',700);sparks('ref');mood('host','happy');anim('host','hop');say('host','Got it! Finding you a match…');
   await sleep(900);hush();mood(brief.me,'idle');
   const radar=fx('MATCHING…','radar','riv');plate('THE EXCHANGE','MATCHING…',`Looking for ${side().toLowerCase()}s`);
-  const found=await ArenaAI.findMatch(brief);await sleep(2200);radar.remove();
+  const found=await getFound();await sleep(2200);radar.remove();
   for(const [k,r] of found.entries()){
     const e=el(r.id);e.style.setProperty('--bx',19.6-(found.length-1)*11.2+k*22.4+'%');e.classList.remove('off');mood(r.id,'idle');rivals.push(r);
     if(!k){burst('MATCH!','riv','#3fb57d',8);quake()}sparks('riv','#58d6a0');
     $('#mStat').textContent=`${k+1} ${side()}${k?'S':''} FOUND`;plate('THE EXCHANGE',`${k+1} MATCHED`,`${r.owner} joins`);
     $('#mList').insertAdjacentHTML('beforeend',`<div class="tile">${svg(r.id)}${CHARS[r.id].name}<small>${r.owner}</small>${idTag(r.id)}</div>`);await sleep(650);
   }
-  rules=await ArenaAI.generateRules(brief,found);
+  rules=await getRules(found);
   for(const r of rivals.filter(r=>rules.left[r.id])){el(r.id).classList.add('off');$(`#mList .tile:nth-child(${rivals.indexOf(r)+1})`).classList.add('gone');plate('THE REFEREE',CHARS[r.id].name+' LEAVES',`Clause clash: ${rules.left[r.id]}`);await sleep(650)}
   if(Object.keys(rules.left).length){rivals=rivals.filter(r=>!rules.left[r.id]);$('#mStat').textContent=`${rivals.length} ${side()}${rivals.length===1?'':'S'} STAY`}
   const P=rules.protocol,first=P?.firstMover==='seller'?'Seller':'Buyer',goal=OBJ[rules.objective].name;
@@ -772,14 +767,75 @@ $('#send').onclick=async()=>{
     <div><b>AFTER A “NO”</b>${P.mode==='alternating'?'The other side proposes next':`${first} proposes again; the other side can only say yes or no`}</div><div><b>ROUNDS</b>${P.rounds} rounds max</div>
     <div><b>PRICE RANGE</b>${cash(rules.minPrice)} – ${cash(rules.maxPrice)}</div><div><b>NO DEAL</b>If no proposal is accepted by round ${P.rounds}</div><button class="cta alt det" data-details>🔍 DETAILS</button>`
     :`<h3>THE REFEREE SAYS</h3><p class="announce">🚫 No deal possible: ${K?clashTxt+'. Nobody negotiates a price until a party changes its pick':'the seller’s lowest price is above the buyer’s highest. No negotiation tonight'}.</p>`;
-  $('#rules').hidden=$('#start').hidden=$('#back').hidden=false;if(brief.duel)$('#back').hidden=true;
-  $('#restart').hidden=!!P;if(!P){$('#start').hidden=true;$('#back').hidden=!!brief.duel&&!K}$('#back').textContent=brief.duel?'PARTY B: CHANGE MY PICKS':'CHANGE MY ORDER';mood('host','idle');busy=false;
+  $('#rules').hidden=$('#start').hidden=false;$('#back').hidden=!!brief.live;
+  $('#restart').hidden=!!P;if(!P)$('#start').hidden=true;mood('host','idle');busy=false;
   onchain=null;box=null;
-  if(srv.chain&&P){
-    const o=onchain={};$('#rules').insertAdjacentHTML('beforeend','<div><b>ON-CHAIN</b><span id="seal"></span></div>');renderChain();
-    api('open',{brief,rules:{...rules,benchmark:undefined,candidates:undefined,spe:undefined},me:brief.me,rivals:rivals.map(r=>r.id)}).then(r=>{o.key=r.key;watch()},()=>{o.errors=['Server could not open the deal on-chain']}).finally(renderChain);
+  if(brief.live&&SV.game.chainKey){
+    onchain={key:SV.game.chainKey};$('#rules').insertAdjacentHTML('beforeend','<div><b>ON-CHAIN</b><span id="seal"></span></div>');renderChain();watch();
   }
+}
+
+/* ---------- the space (with the local server): one login per browser, sealed orders, the referee matches on the server ---------- */
+// what the order form shows: a seller lists loot and sets the clauses; a buyer answers the seller's clauses and never sets the goal
+function formUI(){
+  const live=!!SV.user,buy=!!SV.listing;
+  $('#roleStep').hidden=live;$('#goalStep').hidden=buy;$('#loginStep').hidden=!srv.ok||live;$('#champStep').hidden=live;
+  $('#enter').textContent=srv.ok?'ENTER THE SPACE':'TAKE THE STAGE!';
+  document.querySelectorAll('.deck .party').forEach(p=>{p.hidden=!live;p.textContent=buy?`BIDDING ON: ${SV.listing.loot.name.toUpperCase()}`:'SELLING';p.classList.toggle('b',buy)});
+  clauseUI();
+}
+$('#enter').onclick=async()=>{
+  if(busy)return;if(!srv.ok){stage.classList.remove('in-lobby');show('st2');toStage();return}
+  if(!SV.user)try{SV.user=(await api('login',{handle:$('#handle').value,champ:S.me})).user}catch(err){return alert(err)}
+  enterSpace();
 };
+function enterSpace(){
+  SV.listing=null;S.me=SV.user.champ;seat();lobby();stage.classList.add('in-lobby');formUI();show(SV.order?'waitP':'spaceP');poll();
+}
+const card=(l,btn)=>`<div class="lcard${l.mine?' mine':''}">${art(l.loot)}<div><b>${h(l.loot.name)}</b><small>${l.loot.desc?h(l.loot.desc)+'<br>':''}${h('@'+l.seller.handle.replace(/^@/,''))} · ${CHARS[l.seller.champ].name}${l.seller.bot?' · demo':''} · ${l.bidders} bid${l.bidders===1?'':'s'}</small></div>${btn}</div>`;
+async function poll(){
+  clearTimeout(SV.t);if(!SV.user||($('#spaceP').hidden&&$('#waitP').hidden))return;
+  try{
+    const [sp,me]=await Promise.all([api('space'),api('me')]),c=sp.counts;SV.space=sp;SV.order=me.order;
+    const head=`${c.total} CANDIDATE${c.total===1?'':'S'} IN THE SPACE`,sub=`${c.sellers} seller${c.sellers===1?'':'s'} · ${c.buyers} buyer${c.buyers===1?'':'s'} · ${c.online} logged in${sp.demo?' · demo candidates on':''}`;
+    $('#spCount').textContent=head;$('#spSub').textContent=sub;$('#wCount').textContent=`${head.toLowerCase()} · ${sub}`;
+    $('#spList').innerHTML=sp.listings.map(l=>card(l,l.mine||me.order?'':`<button class="cta" data-bid="${l.id}">BID</button>`)).join('')||'<p class="hint">No loot listed yet. Sell something, or add demo candidates.</p>';
+    $('#spNote').hidden=!me.note;$('#spNote').textContent=me.note||'';$('#demoBtn').hidden=sp.demo;
+    if(me.order){
+      const o=me.order,sellr=o.role==='sell';
+      $('#wTitle').textContent=sellr?'LISTED · SEALED ✓':'BID SEALED ✓';
+      $('#wTxt').innerHTML=sellr?(me.bidders?`<b>${me.bidders} buyer${me.bidders===1?'':'s'}</b> joined your ${h(o.loot.name)}.${me.due?` The referee matches in ${Math.max(0,Math.ceil((me.due-Date.now())/1000))} s.`:''}`:`Your ${h(o.loot.name)} is listed. Waiting for buyers…`)
+        :`Waiting for the referee to match you on <b>${h(o.loot.name)}</b>. Your numbers stay sealed on the server.`;
+      $('#goBtn').hidden=!(sellr&&me.bidders);
+      if(!$('#spaceP').hidden)show('waitP');
+    }else if(!$('#waitP').hidden)show('spaceP');
+    if(me.game&&!busy)return enterGame(me.game);
+  }catch(err){if(err===401){SV.user=null;formUI();show('st1');return}}
+  SV.t=setTimeout(poll,2000);
+}
+$('#spList').onclick=e=>{const b=e.target.closest('[data-bid]');if(!b||busy)return;
+  const l=SV.space.listings.find(x=>x.id===b.dataset.bid);SV.listing=l;S.role='buy';S.item=l.loot.key;
+  S.clauses=l.clauses.map(label=>({label,def:'no'}));S.picks=S.clauses.map(()=>'any');
+  const base=(LOOT[l.loot.key]||LOOT.custom).base;S.goal=r10(base*.8);S.floor=r10(base*1.1);prices();formUI();stage.classList.remove('in-lobby');show('st4')};
+$('#sellBtn').onclick=()=>{SV.listing=null;S.role='sell';S.clauses=Clauses.DEFAULTS.map(c=>({...c}));S.picks=S.clauses.map(()=>'any');prices(true);formUI();stage.classList.remove('in-lobby');show('st2');toStage()};
+$('#demoBtn').onclick=()=>api('demo',{on:true}).then(poll,()=>{});
+$('#cancelBtn').onclick=()=>api('cancel',{}).then(()=>{SV.order=null;show('spaceP');poll()},()=>{});
+$('#goBtn').onclick=()=>api('go',{}).then(poll,()=>{});
+// seal the order: the numbers, clause picks and agent endpoint go to the server only
+async function seal(){
+  const buy=!!SV.listing,own=extOf();
+  const b=buy?{listing:SV.listing.id,goal:S.goal,cap:S.floor,picks:S.picks,ext:own}:{loot:lootOf(),clauses:S.clauses,goal:S.goal,floor:S.floor,picks:S.picks,obj:S.obj,ext:own,scene:S.scene};
+  try{await api(buy?'bid':'sell',b)}catch(err){alert(err);return enterSpace()}
+  clearStage();stage.classList.add('in-lobby');show('waitP');mood(S.me,'happy');poll();
+}
+// a match: replay the referee's step on stage with the counterparts the server matched, then the rounds as they happen
+async function enterGame(id){
+  busy=true;clearTimeout(SV.t);let g;try{g=await api('game?id='+id)}catch{busy=false;return}
+  const o=SV.order||{};SV.game=g;S.me=g.me;if(g.scene)stage.className=stage.className.replace(/sc-\w+/,'sc-'+g.scene);
+  brief={live:true,role:g.role,me:g.me,goal:o.goal,floor:g.role==='sell'?o.floor:o.cap,loot:g.loot,obj:g.rules.objective,picks:o.picks,clauses:g.rules.clauses};
+  busy=false;stage.classList.remove('in-lobby');
+  await present(async()=>g.counterparts.map(c=>({id:c.champ,owner:'@'+c.handle.replace(/^@/,'')})),async()=>g.rules);
+}
 
 $('#start').onclick=async()=>{
   if(busy)return;busy=true;hush();show('live');toStage();$('#log').innerHTML='';$('#seeC').hidden=$('#again').hidden=true;
@@ -788,7 +844,7 @@ $('#start').onclick=async()=>{
   fx(`<div class="l">${svg(me,'happy')}</div><b>VS</b><div class="r" style="--n:${ids.length>1?2:1}">${ids.map(r=>svg(r,'angry')).join('')}</div><p>${I.name} ${sell?'sells':'buys'} one ${h(loot.name)}!</p>`,'vs');
   await sleep(1500);
   stage.classList.add('live');$('#pMe').hidden=$('#rnd').hidden=false;
-  $('#meName').textContent=I.name;$('#meRole').textContent=`${brief.duel?'PARTY A':'YOU'} · ${sell?'SELLER':'BUYER'}`;$('#meter').hidden=!!brief.duel;meter(null);pips(0,rules.rounds);
+  $('#meName').textContent=I.name;$('#meRole').textContent=`YOU · ${sell?'SELLER':'BUYER'}`;meter(null);pips(0,rules.rounds);
   plate(`THE ${side()}S`,`${ids.length} RIVAL${ids.length>1?'S':''}`,'Warming up…');
   await sleep(400);mood(me,'back');
   while(n<rules.rounds&&!end){
@@ -819,6 +875,8 @@ $('#start').onclick=async()=>{
         log(`${nm} rejects ${cash(top.price)}${why}`);await sleep(950);mood(me,'back');
       }else if(ev.type==='reject'){
         mood(ev.who,'angry');anim(ev.who,'mad');say(ev.who,ev.say);burst('NO!','riv','#f0596f',6);$('#rvTxt').textContent='Says no';log(`${nm} rejects ${cash(mine)}${why}`);await sleep(950);
+      }else if(ev.type==='sold'){
+        end=ev;log(`${nm} sold to another buyer for ${cash(ev.price)}`);mood(ev.who,'happy');say(ev.who,ev.say);burst('SOLD ELSEWHERE','riv','#8a93b8');await sleep(1300);
       }else{
         end=ev;const ok=ev.type==='accept';if(ok)best={who:isMe?ev.with:ev.who,price:ev.price};
         log(ok?`✅ ${nm} ACCEPTED ${cash(ev.price)}${why}`:`${nm} walks away${why}`).classList.toggle('acc',ok);
@@ -828,10 +886,14 @@ $('#start').onclick=async()=>{
     ids.forEach(r=>mood(r,'idle'));
   }
   hush();glow();
+  end??={who:me,type:'walk',say:'No deal.'};
+  if(brief.live){ // the envelopes are open once the server's game is over: the benchmark, the fair prices and the picks
+    let g=SV.game;while(!g?.done){await sleep(1500);g=await api('game?id='+SV.game.id).catch(()=>g)}SV.game=g;Object.assign(rules,g.rules);
+  }
   const G=rules.benchmark!==undefined&&Judge.grade(rules.benchmark,{price:end.type==='accept'?best.price:null}),my=G&&G[sell?'seller':'buyer'],their=G&&G[sell?'buyer':'seller'];
   const grades=who=>G?`<div class="grades"><small>AGENT GRADES</small><span><i class="g${my}">${my}</i>${I.name}</span><span><i class="g${their}">${their}</i>${who}</span></div>`:'';
   if(G)log(`GRADES: ${I.name} ${my} · rival ${their}`,1);
-  const D=brief.duel?.b,deal=end.type==='accept',opened=D?`<li>Envelopes opened · Party A: dream ${cash(brief.goal)}, walk-away ${cash(brief.floor)}</li><li>Party B: dream ${cash(D.goal)}, max ${cash(D.cap)}</li>`:'';
+  const deal=end.type==='accept';
   if(end.type==='accept'){
     const W=CHARS[best.who];await stepUp(R[best.who],'SHAKES ON '+cash(best.price));
     $('#host').classList.add('bang');mood('host','happy');say('host','Going… going…');await sleep(950);$('#host').classList.remove('bang');
@@ -842,12 +904,12 @@ $('#start').onclick=async()=>{
     setTimeout(()=>hud.querySelectorAll('.cf').forEach(c=>c.remove()),3400);
     const [pay,get]=sell?['riv','me']:['me','riv'];await sleep(700);
     fling('$','coinfx',pay,get,700);setTimeout(()=>fling('$','coinfx',pay,get,700),160);await fling(loot.svg,'lootfly','mid',pay,900);sparks(pay);
-    const dg=(best.price-brief.goal)*(sell?1:-1),df=(best.price-brief.floor)*(sell?1:-1),[a,b]=sell?[me,best.who]:[best.who,me],tag=id=>id===me?(D?'PARTY A':'YOU'):R[id].owner;
+    const dg=(best.price-brief.goal)*(sell?1:-1),df=(best.price-brief.floor)*(sell?1:-1),[a,b]=sell?[me,best.who]:[best.who,me],tag=id=>id===me?'YOU':R[id].owner;
     log(`SOLD: ${I.name} & ${W.name}, ${cash(best.price)}`,1);await sleep(1300);
     contract=`<div class="paper"><span class="rib">OFFICIAL &amp; VERY SERIOUS</span><h3>DEAL CONTRACT</h3>
       <div class="duo"><figure>${svg(a,'happy')}<figcaption><small>SELLER · ${tag(a)}</small>${CHARS[a].name}</figcaption></figure><b>&amp;</b><figure>${svg(b,'happy')}<figcaption><small>BUYER · ${tag(b)}</small>${CHARS[b].name}</figcaption></figure></div>
       <div class="loot">${loot.svg}${loot.key==='custom'?'':'One '}${h(loot.name)}</div>${loot.desc||loot.details?`<p class="ldesc">${h(loot.desc)}${loot.desc&&loot.details?'<br>':''}${h(loot.details)}</p>`:''}<div class="coinrow"><div class="coin">${cash(best.price)}</div><div class="seal">SEALED!</div></div>
-      ${clauseList(best.who)}<ul class="terms"><li>Shaken on in round ${n} of ${rules.rounds}</li>${D?opened:`<li>${dg>=0?`${cash(dg)} better than your dream price!`:`${cash(-dg)} shy of your dream price`}</li><li>${cash(df)} clear of your walk-away line</li>`}<li>No take-backs. Pinky promise.</li></ul>${grades(W.name)}
+      ${clauseList(best.who)}<ul class="terms"><li>Shaken on in round ${n} of ${rules.rounds}</li><li>${dg>=0?`${cash(dg)} better than your dream price!`:`${cash(-dg)} shy of your dream price`}</li><li>${cash(df)} clear of your walk-away line</li><li>No take-backs. Pinky promise.</li></ul>${grades(W.name)}
       <div class="sigs"><span><small>SELLER</small>${CHARS[a].name}</span><span><small>BUYER</small>${CHARS[b].name}</span></div>
       ${onchain?'<div class="onchain" id="onchain"></div>':''}
       <div class="moment" id="moment"><small>MOMENT BOX OFFICE · MOCK ORACLE</small><p>Ticket money follows this deal: the seller gets ${cash(best.price)} first, the buyer gets the rest.</p>
@@ -857,9 +919,9 @@ $('#start').onclick=async()=>{
   }else{
     mood('host','shock');say('host','No sale tonight, folks!');burst('NO SALE','mid','#8a93b8',-6,1);ids.forEach(r=>mood(r,'shock'));log('NO DEAL',1);await sleep(1600);
     contract=`<div class="paper void"><span class="rib">RIPPED UP</span><h3>NO DEAL</h3>
-      <div class="duo"><figure>${svg(me,'angry')}<figcaption><small>${D?'PARTY A':'YOUR CHAMP'}</small>${I.name}</figcaption></figure><b>✗</b><figure>${svg(best?.who??'host','shock')}<figcaption><small>BEST OFFER</small>${best?CHARS[best.who].name:'Nobody'}</figcaption></figure></div>
+      <div class="duo"><figure>${svg(me,'angry')}<figcaption><small>YOUR CHAMP</small>${I.name}</figcaption></figure><b>✗</b><figure>${svg(best?.who??'host','shock')}<figcaption><small>BEST OFFER</small>${best?CHARS[best.who].name:'Nobody'}</figcaption></figure></div>
       <div class="loot">${loot.svg}${loot.key==='custom'?'':'One '}${h(loot.name)}</div><div class="coinrow"><div class="coin">${best?cash(best.price):'$0'}</div><div class="seal">VOID</div></div>
-      <ul class="terms">${D?`<li>No deal after ${n} rounds</li>${opened}`:`<li>Best offer never reached your line of ${cash(brief.floor)}</li><li>${I.name} walked away after ${n} rounds</li><li>Your walk-away line stayed safe</li>`}</ul>${grades(best?CHARS[best.who].name:'Rivals')}
+      <ul class="terms">${end.type==='sold'?`<li>The seller took another buyer’s offer at ${cash(end.price)}</li><li>Your sealed max stayed sealed</li>`:`<li>No deal after ${n} rounds</li><li>${I.name} walked away</li><li>Your walk-away line of ${cash(brief.floor)} stayed safe</li>`}</ul>${grades(best?CHARS[best.who].name:'Rivals')}
       ${onchain?'<div class="onchain" id="onchain"></div>':''}<button class="cta" id="closeC">OH WELL</button></div>`;
   }
   const o=onchain;
@@ -867,7 +929,7 @@ $('#start').onclick=async()=>{
   const V=rules.benchmark,P=rules.protocol;let verdict='';
   if(V){
     const w=V.cap-V.floor||1,pos=p=>Math.max(0,Math.min(100,(p-V.floor)/w*100)).toFixed(1),price=deal?best.price:null,gap=deal?price-V.mid:0,pct=Math.round(Math.abs(gap)/w*100);
-    const [lf,lc]=D?['PARTY A WALK-AWAY','PARTY B MAX']:sell?['YOUR WALK-AWAY','TOP BUYER’S MAX']:['TOP SELLER’S FLOOR','YOUR MAX'];
+    const [lf,lc]=sell?['YOUR WALK-AWAY','TOP BUYER’S MAX']:['TOP SELLER’S FLOOR','YOUR MAX'];
     const dots=rules.candidates.filter(c=>!c.chosen).map(c=>`<i class="dot" style="left:${pos(c.price)}%" title="${Solver.describe(c)}: ${cash(c.price)}"></i>`).join('');
     verdict=`<div class="paper verdict"><span class="rib">THE REFEREE’S VERDICT</span><h3>${deal?'HOW FAIR?':'NO DEAL'}</h3>
       <div class="zone"><div class="bar">${dots}<b class="tro" style="left:${pos(V.mid)}%" title="fair price">🏆</b>${deal?`<b class="pin" style="left:${pos(price)}%" title="the deal">📍</b>`:''}</div>
@@ -878,9 +940,8 @@ $('#start').onclick=async()=>{
       ${deal?clauseList(best.who):''}${grades(deal?CHARS[best.who].name:best?CHARS[best.who].name:'Rivals')}<p class="vchain" id="vchain"></p><button class="cta alt det" data-details>🔍 DETAILS</button>
       <button class="cta go" id="sign">${deal?'✍️ SIGN THE CONTRACT':'SEAL THE RESULT'}</button></div>`;
   }
-  if(o?.key){o.deal=deal;api('finish',{key:o.key}).then(watch,()=>{})}
+  if(o)o.deal=deal; // the referee reveals and settles on the server by itself; signing only opens the contract
   const sign=()=>{
-    if(o?.key)api('settle',{key:o.key,winner:best?.who,deal,price:deal?best.price:0,grades:G||{seller:'C',buyer:'C'}}).then(watch,()=>{o.errors=[...(o.errors||[]),'Settle request failed'];renderChain()});
     $('#seeC').hidden=$('#again').hidden=false;$('#seeC').click();
   };
   rules.opened=true;
