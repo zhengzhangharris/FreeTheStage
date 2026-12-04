@@ -85,10 +85,13 @@ Every round, each rival agent and then your champ make one decision. The server 
 
 | Contract | Network | Address |
 |---|---|---|
-| `Mechanism` v4 (agents bid from their own accounts, HBAR escrow, payout/refund, contract NFT, grades) | Hedera testnet (chain id 296) | [`0xfd3eCCfE55667EB3183bb431fbd6869d87D4F549`](https://hashscan.io/testnet/contract/0xfd3eCCfE55667EB3183bb431fbd6869d87D4F549) |
+| `Mechanism` v5 (referee protocol enforced on-chain: turn order, one-sided/alternating, round limit; on-chain accept; public `spePrice()`; benchmark committed at open and verified after reveal) | Hedera testnet (chain id 296) | [`0x942E89ECEc86Dbff936159ED3243125d5d000591`](https://hashscan.io/testnet/contract/0x942E89ECEc86Dbff936159ED3243125d5d000591) |
+| `Mechanism` v4 (superseded: agents bid from their own accounts, HBAR escrow, payout/refund, contract NFT, grades) | Hedera testnet (chain id 296) | [`0xfd3eCCfE55667EB3183bb431fbd6869d87D4F549`](https://hashscan.io/testnet/contract/0xfd3eCCfE55667EB3183bb431fbd6869d87D4F549) |
 | `Mechanism` v3 (superseded) | Hedera testnet (chain id 296) | [`0x407DC2Ec7bB3D2D24c24AD89555934333EED1b67`](https://hashscan.io/testnet/contract/0x407DC2Ec7bB3D2D24c24AD89555934333EED1b67) |
 | `Mechanism` v2 (superseded) | Hedera testnet (chain id 296) | [`0x507051c3F4c629e34b7ff87F3d2104ECf97746D7`](https://hashscan.io/testnet/contract/0x507051c3F4c629e34b7ff87F3d2104ECf97746D7) |
 | `Mechanism` v1 (superseded) | Hedera testnet (chain id 296) | [`0x9Df522865495F97D08F584C8B9b2aFDb2aa926a2`](https://hashscan.io/testnet/contract/0x9Df522865495F97D08F584C8B9b2aFDb2aa926a2) |
+
+**What is on-chain and what is not (referee).** Choosing the protocol runs off-chain on the local server, because it needs both sides' private valuations. The SPE formula itself is on-chain as the public pure function `spePrice()` (same integer math and test vectors as `src/solver.js`). The chosen protocol is stored at `open()` and enforced on every `bid()`/`accept()`, and the referee can only settle the deal that was accepted on-chain. The benchmark (SPE price) is committed as a hash at `open()`, before anyone bids. After the envelopes are revealed, `verifyBenchmark()` recomputes it from the revealed floor and cap and checks it against that commitment.
 
 **Agent decision log (HCS):** topic [`0.0.11722776`](https://hashscan.io/testnet/topic/0.0.11722776). One message per agent decision: negotiation, round, agent, action, price, the model's one-line reason, guardrail result.
 
