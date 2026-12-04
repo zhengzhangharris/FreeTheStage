@@ -48,10 +48,11 @@ http.createServer(async (req, res) => {
       if (url.pathname === '/api/finish' && run) { chain.finish(run); return send(res, 200, { ok: true }); }
       if (url.pathname === '/api/settle' && run) {
         chain.settle(run, body, async (ok, units) => {
-          const id = run.id.toString(), seq = await hcs?.submit({ n: run.key, id, act: body.deal ? 'settled' : 'no deal', price: body.deal ? body.price : null, grades: body.grades });
+          const id = run.id.toString(), rec = await hcs?.submit({ n: run.key, id, act: body.deal ? 'settled' : 'no deal', price: body.deal ? body.price : null, grades: body.grades });
+          if (rec) run.txs.push({ label: 'Result recorded on the HCS decision log', url: rec.url });
           if (!ok || !body.deal || !nft) return;
           const seller = run.sells ? run.me : body.winner, g = body.grades;
-          run.nft = await nft.mint(`ARENA v5 #${id} ${units}u ${g.seller}${g.buyer}${seq ? ` hcs:${hcs.topic}#${seq}` : ''}`, process.env[`AGENT_${seller.toUpperCase()}_ACCOUNT_ID`]);
+          run.nft = await nft.mint(`ARENA v5 #${id} ${units}u ${g.seller}${g.buyer}${rec ? ` hcs:${rec.transactionId}` : ''}`, process.env[`AGENT_${seller.toUpperCase()}_ACCOUNT_ID`]);
           run.txs.push({ label: `Contract NFT minted on HTS (${nft.token} #${run.nft.serial})`, url: run.nft.mintTx }, { label: `Contract NFT sent to the seller (${seller})`, url: run.nft.transferTx });
         });
         return send(res, 200, { ok: true });

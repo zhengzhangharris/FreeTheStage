@@ -38,5 +38,6 @@ AI tools used: **Claude (Claude Code / Claude projects)**.
 | Referee VERDICT screen before signing: deal-zone bar with every protocol's SPE price, chosen protocol's fair price, the realised deal, gap and surpluses, grades, on-chain benchmark verification link; SIGN THE CONTRACT then settles | Claude drafted code from spec | Mark: spec |
 | Referee details panel (rules card + verdict): goal and why the protocol won, inputs and SPE prices only after reveal, all 16 candidates, plain-language SPE explanation, on-chain links | Claude drafted code from spec | Mark: spec |
 | HTS contract NFT: scripts/create-nft.js (collection + agent associations), src/hts.js mints after settle and sends to the seller agent, page links the serial on HashScan | Claude read the HTS docs, wrote and ran it on testnet | Mark: spec (Hedera bonus) |
+| Hedera Agent Kit v4 as the execution layer: src/kit.js (HederaAgentAPI per signer, AUTONOMOUS), decision log via submit_topic_message_tool signed by each agent's own account; package.json also adds standards-sdk and the Hiero DID registrar for the HCS-14 commit | Claude read the Agent Kit docs and hedera-skills, wired and tested it on testnet | Mark: asked for Hedera's official tooling |
 
 Specs and prompts that directed the AI are kept in `docs/`.

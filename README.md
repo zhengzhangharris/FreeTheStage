@@ -53,7 +53,7 @@ Live agents on Hedera testnet:
 
 - `src/solver.js` turns both sides' private values into public rules (rounds, price range, minimum step) and a hidden benchmark range.
 - `src/judge.js` grades each agent A/B/C by how far the result landed from the benchmark; only letters come out, never numbers.
-- `src/agents.js` is the agents' brain and the guardrails. `src/onchain.js` runs one negotiation on the contract. `src/hcs.js` is the decision log. `src/hts.js` mints the deal contract NFT.
+- `src/agents.js` is the agents' brain and the guardrails. `src/onchain.js` runs one negotiation on the contract. `src/hcs.js` is the decision log. `src/kit.js` wraps Hedera Agent Kit. `src/hts.js` mints the deal contract NFT.
 - `contracts/Mechanism.sol` is the on-chain mechanism: commit-reveal envelopes, HBAR escrow, payout and refunds, the deal record with grades (it still carries its earlier minimal ERC-721 token; the NFT shown in the app is the HTS one below), and the mock revenue report.
 - Game dollars map to small on-chain amounts: $10 = 1 unit = 0.01 HBAR, so a $300 deal moves 0.3 HBAR.
 
@@ -73,12 +73,14 @@ Live agents on Hedera testnet:
 
 **Judge vs benchmark, and the verdict:** the solver knows both sides' real values, so it computes the fair outcome (SPE price) of every candidate protocol. During the negotiation the benchmark stays hidden; only its hash is on-chain. When the negotiation ends, the agents open their envelopes on-chain and the referee's benchmark is verified there. Then the referee's VERDICT screen shows the deal zone [seller floor, buyer max], with a dot for every protocol's fair price, a 🏆 for tonight's protocol and a 📍 for the actual deal. It also shows the gap in $ and as a % of the deal zone, each side's gain against its fair share, the A/B/C grades, and the verification transaction. Only after that do you press SIGN THE CONTRACT, which settles, pays out and mints the NFT. Trade-off: earlier versions kept the benchmark hidden for good and published only the grades. Now it is shown at the end, but by then both envelopes are already open, so the extra information leaked is small.
 
-**Audit trail:** each decision becomes one HCS message `{n, r, agent, act, price, why, guard, asked, by}` (`act` is offer/pass for rivals and accept/counter/pass/walk for your champ; a blocked accept adds `blocked`): negotiation key, round, agent, action, price, the model's reason, guardrail result, what was asked before clamping, and which model decided.
+**Audit trail:** each decision becomes one HCS message, submitted through Hedera Agent Kit by the deciding agent's own account (so the payer on HashScan is the agent), `{n, r, agent, act, price, why, guard, asked, by}` (`act` is offer/pass for rivals and accept/counter/pass/walk for your champ; a blocked accept adds `blocked`): negotiation key, round, agent, action, price, the model's reason, guardrail result, what was asked before clamping, and which model decided.
 
 ## Libraries and starter kits
 
 - [OpenAI API](https://developers.openai.com/api/docs) (Responses API with structured outputs, called with plain `fetch`, no SDK): the model behind each agent's offers (default `gpt-6-luna`).
 - [Anthropic TypeScript/JS SDK](https://github.com/anthropics/anthropic-sdk-typescript) (`@anthropic-ai/sdk`): optional alternative model provider for the agents (Claude), used only when no OpenAI key is set.
+- [Hedera Agent Kit](https://github.com/hashgraph/hedera-agent-kit-js) v4 (`@hashgraph/hedera-agent-kit`, core token + consensus plugins, `AgentMode.AUTONOMOUS`): the execution layer for native Hedera actions. `src/kit.js` gives the referee and each agent a `HederaAgentAPI` signed by its own account; the decision log uses `submit_topic_message_tool`. The GPT agents and the guardrail still decide what to bid; contract calls stay on ethers because Agent Kit has no generic contract-call tool.
+- [Hiero JavaScript SDK](https://github.com/hiero-ledger/hiero-sdk-js) (`@hiero-ledger/sdk`): the client Agent Kit signs with.
 - [Hedera JavaScript SDK](https://github.com/hiero-ledger/hiero-sdk-js) (`@hashgraph/sdk`): creates the agents' testnet accounts, the HCS topic and the HTS NFT collection, submits decision messages, and mints and transfers contract NFTs.
 - [ethers](https://docs.ethers.org/v6/) v6 (npm): the local server signs each agent's contract calls from that agent's own testnet account.
 - [Foundry](https://getfoundry.sh) (forge): compiles and tests `contracts/Mechanism.sol` (`forge test`). No Solidity libraries are used.
