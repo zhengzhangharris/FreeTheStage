@@ -55,5 +55,6 @@ AI tools used: **Claude (Claude Code / Claude projects)**.
 | Page: login screen, the space (counts, public loot cards, BID / SELL, demo candidates), sealing an order, waiting for a match, then the matched counterparts and the server's rounds replayed from each user's own side; the pass-the-device DUEL hand-over and its code removed; offline demo kept | Claude implemented and tested with two browser contexts (seller, buyer with my-agent.js), a demo-bot game and the offline demo at both sizes | Mark: asked that nobody sees the other side's settings and that only matched counterparts appear on stage |
 | README and PLAN: one login per device, the space, sealed orders, referee matching, joining from a phone on the same Wi-Fi, new architecture diagram | Claude wrote | - |
 | Contract text showed $-0 when the deal landed exactly on the buyer's max | Claude found it in the real two-user run and fixed it | - |
+| x402 referee service: POST answers 402 with HBAR PaymentRequirements, agents sign the transfer from their own account and retry, settlement via a facilitator; stubbed-facilitator test of 402 → pay → retry, outage and spend limit | Claude wrote | - |
 
 Specs and prompts that directed the AI are kept in `docs/`.
