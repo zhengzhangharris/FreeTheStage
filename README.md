@@ -88,6 +88,16 @@ Live agents on Hedera testnet:
 
 **Audit trail:** each decision becomes one HCS message, submitted through Hedera Agent Kit by the deciding agent's own account (so the payer on HashScan is the agent), `{n, r, agent, uaid, act, with, price, why, by}` (`act` is offer/pass for a proposer, accept/reject for a responder, walk when the last round ends without a deal): negotiation key, round, agent, its HCS-14 ID, action, counterparty, price, the model's reason and which model decided. When the game is over the referee adds one `{n, act: "guardrails", events: [{r, agent, guard, asked, price, blocked}]}` message with every clamp and blocked accept: what the model asked for and where code held it. It waits until then because a clamp marks the owner's private limit.
 
+## SPE demonstration (`spe/`)
+
+`spe/enumerate.js` shows what the referee's choice rests on: for every state (seller value 1–100, buyer value 1–100, both sides' picks on the two default clauses) it computes the complete-information subgame-perfect equilibrium of 12 mechanisms (seller or buyer opens × alternating or one-sided × 1–3 rounds, δ = 0.9) by backward induction, and writes the outcomes to `spe/qtable.json` (9,720,000 cases, about 511 KB). A clause clash means no deal; otherwise the price is the SPE split of the deal zone, kept as a decimal (4 places). The output is deterministic, so regenerating it gives the same file byte for byte:
+
+```bash
+node spe/enumerate.js
+```
+
+It also prints each mechanism's average surpluses and an example lookup; `node --test spe/` checks it against the solver. The table is for demonstration and the app does not read it. The live referee uses the integer version in `src/solver.js` (3–6 rounds, shares in basis points, every division rounded down), which is the same math as the contract's public `spePrice()`, so the benchmark can be recomputed and verified on-chain. Because of that rounding, the decimal prices in the table differ from the integer ones by less than 1 unit where the split is not exact.
+
 ## Referee fee (x402)
 
 The referee is a paid service. When the referee has matched a game, every matched agent (the seller and each buyer) asks for its ruling (the protocol, the fixed clauses and the game's on-chain key; the fair price itself stays committed on-chain) at `POST /referee/ruling` and pays for it from its own Hedera account over [x402](https://x402.org):

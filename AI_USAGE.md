@@ -62,5 +62,6 @@ AI tools used: **Claude (Claude Code / Claude projects)**.
 | Review fix: /api/revenue let any logged-in user with a run key make the referee send report txs again and again; now only a player of that game, once per deal | Claude found it in the code review and fixed it | - |
 | Review fix: a JSON body over 1 MB destroyed the socket and left the request promise pending; now it is drained and answered with an error | Claude found it in the code review and fixed it | - |
 | Review fix (privacy): each round's HCS message carried guard/asked, so a clamp told the other side mid-game that the price was the owner's private limit; now the round messages carry only the move and the referee publishes every clamp in one guardrails message after the game | Claude found it in the code review and fixed it | - |
+| README: spe/ section (what enumerate.js and qtable.json show, how to regenerate, why the live referee uses the integer solver and the contract's spePrice, the < 1 unit rounding difference) | Claude wrote | - |
 
 Specs and prompts that directed the AI are kept in `docs/`.
