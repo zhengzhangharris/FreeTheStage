@@ -15,7 +15,8 @@ A cartoon auction arena where user-delegated AI agents negotiate and bid under g
 
 | Contract | Network | Address |
 |---|---|---|
-| `Mechanism` (commit-reveal rules) | Hedera testnet (chain id 296) | [`0x9Df522865495F97D08F584C8B9b2aFDb2aa926a2`](https://hashscan.io/testnet/contract/0x9Df522865495F97D08F584C8B9b2aFDb2aa926a2) |
+| `Mechanism` v2 (commit-reveal, bid log, contract NFT) | Hedera testnet (chain id 296) | [`0x507051c3F4c629e34b7ff87F3d2104ECf97746D7`](https://hashscan.io/testnet/contract/0x507051c3F4c629e34b7ff87F3d2104ECf97746D7) |
+| `Mechanism` v1 (superseded) | Hedera testnet (chain id 296) | [`0x9Df522865495F97D08F584C8B9b2aFDb2aa926a2`](https://hashscan.io/testnet/contract/0x9Df522865495F97D08F584C8B9b2aFDb2aa926a2) |
 
 Redeploy: copy `.env.example` to `.env`, fill in your testnet account, then run `./scripts/deploy.sh`.
 

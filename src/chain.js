@@ -1,7 +1,7 @@
 // Hedera testnet link for the Mechanism contract. Optional: the game runs offline without it.
 // Classic script in the browser (window.Chain); require() in node with ethers passed in.
 (function (root) {
-  const ADDRESS = '0x9Df522865495F97D08F584C8B9b2aFDb2aa926a2';
+  const ADDRESS = '0x507051c3F4c629e34b7ff87F3d2104ECf97746D7';
   const ETHERS = 'https://cdn.jsdelivr.net/npm/ethers@6.13.4/dist/ethers.umd.min.js';
   const ETHERS_SRI = 'sha384-6Zl0Pc8zjSz8KvmNeXRvUQgY4ryFb+BwDvKCmLYcBME0joAaru491tQgi9B7zsMM';
   const NET = { chainId: '0x128', chainName: 'Hedera Testnet', rpcUrls: ['https://testnet.hashio.io/api'],
