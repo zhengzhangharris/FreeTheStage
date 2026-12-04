@@ -232,6 +232,7 @@ input[type=range]::-moz-range-thumb{width:24px;height:24px;border-radius:50%;bac
 #log li b{color:var(--gold);font:400 14px var(--display)}
 #log li i{display:block;color:var(--dim);font-size:12px}
 #log li.grd{color:#ffb4c0}
+#log li.acc{background:#1f5a43;color:#d8f7e6}
 #log li.sys{background:none;color:var(--dim);padding:0 2px;font:400 13px var(--display);letter-spacing:.05em}
 
 /* ---------- cartoon contract ---------- */
@@ -649,7 +650,8 @@ $('#start').onclick=async()=>{
     if(srv.ok)plate(`THE ${side()}S`,'THINKING…',`Asking ${srv.ai}`);
     for(const ev of await ArenaAI.playRound({brief,rules,round:n,me,rivals:ids,best,memo})){
       const nm=`<b>${CHARS[ev.who].name}</b>`;
-      if(ev.guard==='clamped')log(`🛡 Guardrail: ${CHARS[ev.who].name} tried ${cash(ev.asked)}, held to ${cash(ev.price??ev.ask)} (owner’s range)`).classList.add('grd');
+      if(ev.blocked)log(`🛡 Guardrail: ${CHARS[ev.who].name} tried to ACCEPT ${cash(ev.asked)}, outside the owner’s range. Blocked, asks ${cash(ev.ask)}`).classList.add('grd');
+      else if(ev.guard==='clamped')log(`🛡 Guardrail: ${CHARS[ev.who].name} tried ${cash(ev.asked)}, held to ${cash(ev.price??ev.ask)} (owner’s range)`).classList.add('grd');
       if(ev.who!==me){await stepUp(R[ev.who],offers[ev.who]?'LAST OFFER '+cash(offers[ev.who]):'Thinking…');glow('riv')}else glow('me');
       if(ev.type==='offer'){
         const [word,c,a]=MOVE[CHARS[ev.who].style];if(a==='dash')flash();
@@ -663,9 +665,9 @@ $('#start').onclick=async()=>{
         mood(me,'angry');anim(me,'mad');say(me,ev.say);burst('NO!','meb','#f0596f');await sleep(700);
         await fling('✕','nofx','me','riv',520);sparks('riv','#f0596f');quake();
         const a=ids.find(x=>el(x).classList.contains('act'));if(a){mood(a,'shock');anim(a,'recoil')}
-        log(`${nm} says NO to ${cash(best.price)}${ev.source?`<i>“${ev.reason}” · asks ${cash(ev.ask)}</i>`:''}`);await sleep(950);mood(me,'back');
+        log(ev.action?`${nm} ${ev.action==='pass'?'HOLDS':'COUNTERS '+cash(ev.ask)} vs ${cash(best.price)}<i>“${ev.reason}” · ${ev.source}</i>`:`${nm} says NO to ${cash(best.price)}`);await sleep(950);mood(me,'back');
       }else{
-        end=ev;const ok=ev.type==='accept';if(!ok)log(`${nm} walks away${ev.source&&ev.reason?`<i>“${ev.reason}”</i>`:''}`);mood(me,ok?'happy':'angry');anim(me,ok?'hop':'mad');say(me,ev.say);burst(ok?'DEAL!':'BYE!','meb',ok?'#3fb57d':'#8a93b8');await sleep(1300);
+        end=ev;const ok=ev.type==='accept';if(ok&&ev.action)log(`✅ ${nm} ACCEPTED ${cash(best.price)}<i>“${ev.reason}” · ${ev.source}</i>`).classList.add('acc');if(!ok)log(`${nm} walks away${ev.source&&ev.reason?`<i>“${ev.reason}”</i>`:''}`);mood(me,ok?'happy':'angry');anim(me,ok?'hop':'mad');say(me,ev.say);burst(ok?(ev.action?'ACCEPTED!':'DEAL!'):'BYE!','meb',ok?'#3fb57d':'#8a93b8');await sleep(1300);
       }
     }
     ids.forEach(r=>mood(r,'idle'));

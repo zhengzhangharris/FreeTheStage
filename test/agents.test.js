@@ -33,13 +33,37 @@ test('the champ can never ask below its floor', async () => {
   assert.strictEqual(me.type, 'reject', '200 is below the 280 floor, so no deal');
 });
 
-test('deal when the best bid meets the ask; walk on the last round below the floor', async () => {
-  const deal = await playRound({ brief, rules, round: 2, me: 'me', rivals: ['a'], best: null },
-    stub(c => ({ pass: false, price: c.toward === 'up' ? 300 : 290, reason: 'ok' })));
-  assert.strictEqual(deal.at(-1).type, 'accept');
-  const walk = await playRound({ brief, rules, round: 3, me: 'me', rivals: ['b'], best: null },
-    stub(c => ({ pass: false, price: c.toward === 'up' ? 250 : 300, reason: 'no' })));
+const champ = (bid, act) => stub(c => (c.toward === 'up' ? { pass: false, price: bid, reason: 'bid' } : act));
+
+test('the champ may accept when the best offer is inside the owner\'s range', async () => {
+  const ev = await playRound({ brief, rules, round: 1, me: 'me', rivals: ['a'], best: null }, champ(290, { action: 'accept', price: 0, reason: 'sold!' }));
+  assert.deepStrictEqual([ev.at(-1).type, ev.at(-1).price, ev.at(-1).guard], ['accept', 290, 'ok']);
+  assert.match(ev.at(-1).say, /^ACCEPTED/);
+});
+
+test('an accept below the seller floor is blocked and recorded as a clamp', async () => {
+  const ev = await playRound({ brief, rules, round: 1, me: 'me', rivals: ['a'], best: null }, champ(200, { action: 'accept', price: 200, reason: 'fine' }));
+  const me = ev.at(-1);
+  assert.deepStrictEqual([me.type, me.blocked, me.guard, me.asked, me.ask], ['reject', 'accept', 'clamped', 200, 280]);
+  const last = await playRound({ brief, rules, round: 3, me: 'me', rivals: ['a'], best: null }, champ(200, { action: 'accept', price: 200, reason: 'fine' }));
+  assert.strictEqual(last.at(-1).type, 'walk', 'blocked on the last round means no deal');
+});
+
+test('a buyer champ cannot accept above its cap', async () => {
+  const buy = { role: 'buy', goal: 200, floor: 300 };
+  const model = stub(c => (c.toward === 'down' ? { pass: false, price: 350, reason: 'ask' } : { action: 'accept', price: 350, reason: 'ok' }));
+  const ev = await playRound({ brief: buy, rules: { ...rules, lims: { a: 340 } }, round: 1, me: 'me', rivals: ['a'], best: null }, model);
+  assert.deepStrictEqual([ev.at(-1).type, ev.at(-1).blocked, ev.at(-1).ask], ['reject', 'accept', 300]);
+});
+
+test('counter keeps going; on the last round a counter is a walk; a failed call falls back to the safe rule', async () => {
+  const mid = await playRound({ brief, rules, round: 2, me: 'me', rivals: ['a'], best: null }, champ(300, { action: 'counter', price: 350, reason: 'more' }));
+  assert.deepStrictEqual([mid.at(-1).type, mid.at(-1).action, mid.at(-1).ask], ['reject', 'counter', 350]);
+  const walk = await playRound({ brief, rules, round: 3, me: 'me', rivals: ['a'], best: null }, champ(300, { action: 'counter', price: 350, reason: 'no' }));
   assert.strictEqual(walk.at(-1).type, 'walk');
+  const safe = await playRound({ brief, rules, round: 3, me: 'me', rivals: ['a'], best: null },
+    async ({ ctx }) => { if (ctx.champ) throw new Error('down'); return { pass: false, price: 300, reason: 'bid' }; });
+  assert.deepStrictEqual([safe.at(-1).type, safe.at(-1).source], ['accept', 'scripted']);
 });
 
 test('model errors fall back to the scripted bidder; reasons are HTML-escaped', async () => {

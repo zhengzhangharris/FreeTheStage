@@ -55,20 +55,21 @@ Live agents on Hedera testnet:
 
 ## How the agents decide
 
-Every round, each rival agent and then your champ make one decision. The server asks the model once per agent per round. The rivals in a round decide at the same time (sealed within the round); your champ answers after seeing them.
+Every round, each rival agent and then your champ make one decision. The server asks the model once per agent per round. The rivals in a round decide at the same time (sealed within the round); your champ answers after seeing them, and it decides for itself whether to take the deal.
 
-**What the model sees** (and nothing more): the public rules, the round number, the bid history so far, the best offer, its personality (tough, kind, bluffer, copycat, sniper), and its owner's private range ("you may only offer between $X and $Y"). It replies with strict JSON: `{pass, price, reason}`, where the reason is one short sentence shown to the audience.
+**What the model sees** (and nothing more): the public rules, the round number, the bid history so far, the best offer, its personality (tough, kind, bluffer, copycat, sniper), and its owner's private range ("you may only offer between $X and $Y"). Rivals reply with strict JSON `{pass, price, reason}`. Your champ replies `{action, price, reason}`, where `action` is `accept` (take the best offer now), `counter` (name its ask) or `pass` (hold). The reason is one short sentence shown to the audience and written to the decision log; an accepted deal shows as **ACCEPTED · reason**.
 
 **Guardrails are code, not prompts:**
 
 - The owner's delegation range is a spending limit. If the model asks for a price outside it, `guard()` clamps it to the limit, marks the decision `clamped`, and records what the model asked for. The page shows it in the log (🛡) and it goes into the HCS message.
-- Accepting a deal is a rule in code: your champ accepts only when the best offer meets its ask, or on the last round when it clears your walk-away line. The model never decides to accept.
+- The model decides to accept, but code has the last word: an accept below the seller's walk-away line (or above the buyer's cap) is blocked, recorded as a clamp (`blocked: accept`, with the price it tried), and turned into a counter at the limit; on the last round a blocked accept means no deal.
+- If the champ's model call fails, it falls back to the old safe rule: accept when the best offer meets its scripted ask, or on the last round when the offer clears your walk-away line.
 - Buyer bids must be backed by HBAR escrow in the contract, so an agent can only bid money it has actually locked.
 - If the model call fails, times out or refuses, that agent falls back to the scripted bidder for that decision, and the decision is marked `scripted`.
 
 **Judge vs benchmark:** the solver knows both sides' real values, so it computes where a fully rational deal should land. That benchmark stays private (it would leak both sides' limits). After the negotiation the judge compares the result with it and publishes only a letter grade per agent, which the referee writes into the contract at settlement.
 
-**Audit trail:** each decision becomes one HCS message `{n, r, agent, act, price, why, guard, asked, by}`: negotiation key, round, agent, action, price, the model's reason, guardrail result, what was asked before clamping, and which model decided.
+**Audit trail:** each decision becomes one HCS message `{n, r, agent, act, price, why, guard, asked, by}` (`act` is offer/pass for rivals and accept/counter/pass/walk for your champ; a blocked accept adds `blocked`): negotiation key, round, agent, action, price, the model's reason, guardrail result, what was asked before clamping, and which model decided.
 
 ## Libraries and starter kits
 
