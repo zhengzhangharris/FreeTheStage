@@ -12,3 +12,26 @@ test('no zone and no deal: both A', () => assert.deepStrictEqual(grade(null, { p
 test('only letters come out', () => {
   for (const v of Object.values(grade(b, { price: 152 }))) assert.match(v, /^[ABC]$/);
 });
+
+const { estimate, standing } = require('../src/judge.js');
+const Solver = require('../src/solver.js');
+
+test('estimate: min to max SPE of the two-sided protocols in the menu', () => {
+  const c = Solver.candidates(100, 300), alt = c.filter(x => x.mode === 'alternating').map(x => x.price);
+  assert.deepStrictEqual(estimate(c), { low: Math.min(...alt), high: Math.max(...alt) });
+  assert.ok(estimate(c).low > 100 && estimate(c).high < 300, 'narrower than the deal zone');
+});
+test('estimate: nothing to estimate without prices', () => {
+  assert.strictEqual(estimate([]), null);
+  assert.strictEqual(estimate([{ mode: 'alternating', rounds: 3 }]), null); // prices hidden before the reveal
+});
+test('standing is from each side’s own point of view', () => {
+  const e = { low: 120, high: 280 };
+  assert.strictEqual(standing(e, 100, 'seller'), 'below');
+  assert.strictEqual(standing(e, 100, 'buyer'), 'above');
+  assert.strictEqual(standing(e, 300, 'seller'), 'above');
+  assert.strictEqual(standing(e, 300, 'buyer'), 'below');
+  assert.strictEqual(standing(e, 120, 'seller'), 'inside');
+  assert.strictEqual(standing(e, 280, 'buyer'), 'inside');
+  assert.strictEqual(standing(e, null, 'buyer'), null);
+});
