@@ -50,7 +50,7 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
 // a user's own agent: an HTTPS endpoint, or plain http on this machine only
 const ownAgents = agents => Object.fromEntries(Object.entries(agents || {}).map(([id, a]) => [id, a?.ext]).filter(([, x]) =>
   /^(https:\/\/[^\s]+|http:\/\/(localhost|127\.0\.0\.1|\[::1\])(:\d+)?(\/[^\s]*)?)$/.test(x?.url || '')).map(([id, x]) => [id,
-  { name: String(x.name || 'own agent').slice(0, 30), uaid: /^uaid:[\w:;=.\-]{1,200}$/.test(x.uaid || '') ? x.uaid : null, url: x.url }]));
+  { name: String(x.name || 'own agent').replace(/[<>"'&`]/g, '').slice(0, 30), uaid: /^uaid:[\w:;=.\-]{1,200}$/.test(x.uaid || '') ? x.uaid : null, url: x.url }]));
 const UPLOADS = path.join(__dirname, 'uploads');
 // a custom loot photo: a JPEG data URL already shrunk in the browser; stored once under uploads/<sha256>.jpg
 function saveUpload(data) {

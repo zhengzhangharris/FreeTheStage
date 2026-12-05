@@ -882,7 +882,7 @@ async function present(getFound,getRules){
     const e=el(r.id);e.style.setProperty('--bx',19.6-(found.length-1)*11.2+k*22.4+'%');e.classList.remove('off');mood(r.id,'idle');rivals.push(r);
     if(!k){burst('MATCH!','riv','#3fb57d',8);quake()}sparks('riv','#58d6a0');
     $('#mStat').textContent=`${k+1} ${side()}${k?'S':''} FOUND`;plate('THE EXCHANGE',`${k+1} MATCHED`,`${r.owner} joins`);
-    $('#mList').insertAdjacentHTML('beforeend',`<div class="tile">${svg(r.id)}${CHARS[r.id].name}<small>${r.owner}</small>${idTag(r.id)}<span class="fee" data-fee="${r.id}"></span></div>`);await sleep(650);
+    $('#mList').insertAdjacentHTML('beforeend',`<div class="tile">${svg(r.id)}${CHARS[r.id].name}<small>${h(r.owner)}</small>${idTag(r.id)}<span class="fee" data-fee="${r.id}"></span></div>`);await sleep(650);
   }
   rules=await getRules(found);
   for(const r of rivals.filter(r=>rules.left[r.id])){el(r.id).classList.add('off');$(`#mList .tile:nth-child(${rivals.indexOf(r)+1})`).classList.add('gone');plate('THE REFEREE',CHARS[r.id].name+' LEAVES',`Clause clash: ${rules.left[r.id]}`);await sleep(650)}
@@ -1071,7 +1071,7 @@ $('#start').onclick=async()=>{
     if(srv.ok)plate(`THE ${side()}S`,'THINKING…',`Asking ${srv.ai}`);
     let mine=null,top=null; // this round's proposals: the champ's own, and the best one from the rivals
     for(const ev of await ArenaAI.playRound({brief,rules,round:n,me,rivals:ids,memo})){
-      const nm=`<b>${CHARS[ev.who].name}</b>`,isMe=ev.who===me,why=ev.source&&ev.source!=='scripted'?`<i>“${ev.reason}” · ${ev.source}</i>`:'';
+      const nm=`<b>${CHARS[ev.who].name}</b>`,isMe=ev.who===me,why=ev.source&&ev.source!=='scripted'?`<i>“${ev.reason}” · ${h(ev.source)}</i>`:'';
       if(ev.blocked)log(`🛡 Guardrail: ${CHARS[ev.who].name} tried to ACCEPT ${cash(ev.asked)}, outside the owner’s range. Blocked.`).classList.add('grd');
       else if(ev.guard==='clamped')log(`🛡 Guardrail: ${CHARS[ev.who].name} tried ${cash(ev.asked)}, held to ${cash(ev.price)} (owner’s range)`).classList.add('grd');
       if(!isMe){await stepUp(R[ev.who],offers[ev.who]?'LAST OFFER '+cash(offers[ev.who]):'Thinking…');glow('riv')}else glow('me');
@@ -1123,7 +1123,7 @@ $('#start').onclick=async()=>{
     setTimeout(()=>hud.querySelectorAll('.cf').forEach(c=>c.remove()),3400);
     const [pay,get]=sell?['riv','me']:['me','riv'];await sleep(700);
     fling('$','coinfx',pay,get,700);setTimeout(()=>fling('$','coinfx',pay,get,700),160);await fling(loot.svg,'lootfly','mid',pay,900);sparks(pay);
-    const dg=(best.price-brief.goal)*(sell?1:-1)+0,df=(best.price-brief.floor)*(sell?1:-1)+0,[a,b]=sell?[me,best.who]:[best.who,me],tag=id=>id===me?'YOU':R[id].owner;
+    const dg=(best.price-brief.goal)*(sell?1:-1)+0,df=(best.price-brief.floor)*(sell?1:-1)+0,[a,b]=sell?[me,best.who]:[best.who,me],tag=id=>id===me?'YOU':h(R[id].owner);
     log(`SOLD: ${I.name} & ${W.name}, ${cash(best.price)}`,1);await sleep(1300);
     contract=`<div class="paper"><span class="rib">OFFICIAL &amp; VERY SERIOUS</span><h3>DEAL CONTRACT</h3>
       <div class="duo"><figure>${svg(a,'happy')}<figcaption><small>SELLER · ${tag(a)}</small>${CHARS[a].name}</figcaption></figure><b>&amp;</b><figure>${svg(b,'happy')}<figcaption><small>BUYER · ${tag(b)}</small>${CHARS[b].name}</figcaption></figure></div>

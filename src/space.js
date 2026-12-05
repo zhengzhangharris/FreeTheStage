@@ -32,7 +32,7 @@ function space({ dir, table = Q.table(), window = 10000, now = Date.now, rnd = M
 
   function login(handle, champ) {
     if (!CHAMPS[champ]) throw new Error('pick a champ');
-    const u = { id: id('u'), handle: cut(handle, 20) || 'guest', champ, token: crypto.randomBytes(24).toString('hex') };
+    const u = { id: id('u'), handle: cut(String(handle ?? '').replace(/[<>"'&`]/g, ''), 20) || 'guest', champ, token: crypto.randomBytes(24).toString('hex') };
     users.set(u.id, u); tokens.set(u.token, u); save();
     return u;
   }
