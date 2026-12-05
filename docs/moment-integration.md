@@ -50,7 +50,7 @@ When both parties confirmed **and both logged in with Moment**, the contract goe
 
 ```json
 { "external_contract_id": "<uuid>", "external_version": 1, "contract_kind": "performance", "title": "Friday night set",
-  "terms_sha256": "<64 hex>", "arena_url": "https://auction-arena.credex.party/contracts/<uuid>?version=1", "activity_id": null,
+  "terms_sha256": "<64 hex>", "arena_url": "https://freethestage.credex.party/contracts/<uuid>?version=1", "activity_id": null,
   "parties": [{ "role": "seller", "moment_user_id": "<sub>" }, { "role": "buyer", "moment_user_id": "<sub>" }],
   "confirmations": [{ "moment_user_id": "<sub>", "role": "seller", "confirmed_at": "<ISO>", "credential_id": "<16 hex>", "consent_version": "arena-confirm-v1" }, …],
   "confirmed_at": "<ISO, the later confirmation>", "confirmation_source": "arena_attested" }
@@ -94,21 +94,22 @@ Signature = base64url (no padding) of the HMAC. Nonce: 16–128 chars of `[A-Za-
 | Arena setting | From Moment |
 |---|---|
 | `MOMENT_ISSUER` | the exact `issuer` of `/api/v1/oauth2/mcp/.well-known/openid-configuration` |
-| `MOMENT_CLIENT_ID`, `MOMENT_CLIENT_SECRET` | Arena's registered client (redirect URI `https://auction-arena.credex.party/auth/moment/callback`, scope `openid`, PKCE S256) |
+| `MOMENT_CLIENT_ID`, `MOMENT_CLIENT_SECRET` | Arena's registered client (redirect URI `https://freethestage.credex.party/auth/moment/callback`, scope `openid`, PKCE S256) |
 | `MOMENT_TOKEN_AUTH` | `client_secret_basic` (default) or `client_secret_post`, whichever the client is registered with |
 | `MOMENT_RESOURCE` | the MCP resource value this environment requires on authorize and token |
 | `MOMENT_API_URL` | Moment backend base URL for the two machine calls |
 | `ARENA_TO_MOMENT_KEYS` | the key id + secret Moment will accept from Arena |
 | `MOMENT_TO_ARENA_KEYS` | the key id + secret Moment signs its pushes with |
-| (Moment needs from Arena) | callback URL, Arena origin and contract link prefix `https://auction-arena.credex.party/contracts/`, push URL `https://auction-arena.credex.party/api/integrations/moment/demo-ticket-events` |
+| (Moment needs from Arena) | callback URL, Arena origin and contract link prefix `https://freethestage.credex.party/contracts/`, push URL `https://freethestage.credex.party/api/integrations/moment/demo-ticket-events` |
 
 Also confirm with Moment: the field names in sections 3 and 4 (they follow the plan, Moment has not built them yet), and whether the dispatch call is made by Arena (as here) or from Moment's side.
 
-## 7. Deploying (not done; needs Mark's go-ahead)
+## 7. Deploying to https://freethestage.credex.party
 
-- Run `node server.js` on a host with HTTPS and a persistent disk for `data/` (users, sessions, records, contracts, events) and `uploads/`; set `ARENA_PUBLIC_URL=https://auction-arena.credex.party`.
-- Cloudflare: DNS record to the host, SSL mode Full (strict); no caching for `/auth/*`, `/api/*`, `/contracts/*`; no interactive challenge on `/api/integrations/moment/*`.
-- Do not share cookies with Moment: Arena's cookie is host-only.
+- Run `npm start` (Node 22+) on a host with HTTPS and a persistent volume. With the volume mounted at `/data`, set `ARENA_DATA=/data/arena` (users, sessions, records, contracts, events) and `ARENA_UPLOADS=/data/uploads` (loot photos).
+- Set `ARENA_PUBLIC_URL=https://freethestage.credex.party` (it turns on the `Secure` cookie flag and builds the callback and contract links), `MOMENT_ENV=prod` or `dev`, and the secrets from `.env.example` as host environment variables, never in the repo.
+- Cloudflare: a CNAME `freethestage` to the host's target, SSL mode Full (strict); no caching for `/auth/*`, `/api/*`, `/contracts/*`; no interactive challenge on `/api/integrations/moment/*`.
+- Arena's cookie is host-only, so it is never shared with Moment's.
 
 ## Try it locally
 

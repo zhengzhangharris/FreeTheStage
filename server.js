@@ -72,7 +72,7 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
 const ownAgents = agents => Object.fromEntries(Object.entries(agents || {}).map(([id, a]) => [id, a?.ext]).filter(([, x]) =>
   /^(https:\/\/[^\s]+|http:\/\/(localhost|127\.0\.0\.1|\[::1\])(:\d+)?(\/[^\s]*)?)$/.test(x?.url || '')).map(([id, x]) => [id,
   { name: String(x.name || 'own agent').replace(/[<>"'&`]/g, '').slice(0, 30), uaid: /^uaid:[\w:;=.\-]{1,200}$/.test(x.uaid || '') ? x.uaid : null, url: x.url }]));
-const UPLOADS = path.join(__dirname, 'uploads');
+const UPLOADS = process.env.ARENA_UPLOADS || path.join(__dirname, 'uploads'); // on a host: a folder on the persistent volume
 // a custom loot photo: a JPEG data URL already shrunk in the browser; stored once under uploads/<sha256>.jpg
 function saveUpload(data) {
   const m = /^data:image\/jpeg;base64,([A-Za-z0-9+/=]+)$/.exec(data || ''), buf = m && Buffer.from(m[1], 'base64');
@@ -247,7 +247,7 @@ http.createServer(async (req, res) => {
       if (p === '/api/revenue' && mine) { if (!run.reported) { run.reported = true; chain.revenue(run, body.amount); } return send(res, 200, { ok: true }); }
     }
     if (req.method === 'GET' && /^\/uploads\/[0-9a-f]{64}\.jpg$/.test(p)) {
-      const f = path.join(__dirname, p);
+      const f = path.join(UPLOADS, path.basename(p));
       return fs.existsSync(f) ? send(res, 200, fs.readFileSync(f), 'image/jpeg') : send(res, 404, { error: 'not found' });
     }
     // static: only the page, its scripts and uploaded loot photos, never .env or anything else in the folder

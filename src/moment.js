@@ -4,7 +4,7 @@
 //   ARENA_TO_MOMENT_KEYS               "keyId:secret" (comma-separated during a rotation; the first signs) Arena → Moment
 //   MOMENT_TO_ARENA_KEYS               "keyId:secret,…" that Moment signs its pushes to Arena with
 //   MOMENT_ENV                         environment name in the event dedupe key (dev / prod)
-//   ARENA_PUBLIC_URL                   this server's public origin, e.g. https://auction-arena.credex.party
+//   ARENA_PUBLIC_URL                   this server's public origin, e.g. https://freethestage.credex.party
 //   ARENA_DEV_LOGIN                    1: keep the nickname login (default: on only while Moment login is not configured)
 const { signer, verifier, parseKeys } = require('./hmac.js');
 const { momentLogin } = require('./oidc.js');
