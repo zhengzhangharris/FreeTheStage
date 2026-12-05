@@ -70,10 +70,11 @@ function momentLogin({ issuer, clientId, clientSecret, resource, publicUrl, scop
   const sweep = () => { for (const [s, t] of pending) if (now() - t.at > TX_TTL) pending.delete(s); };
 
   // step 1: a fresh state, nonce and PKCE verifier, kept on the server; the browser goes to Moment's authorize endpoint
-  async function start() {
+  // back: where to land after login, only a contract's own link (anything else lands on the home page)
+  async function start({ back } = {}) {
     sweep();
     const m = await discover(), state = rand(), nonce = rand(), verifier = rand(48);
-    pending.set(state, { verifier, nonce, at: now() });
+    pending.set(state, { verifier, nonce, at: now(), back: /^\/contracts\/[0-9a-f-]{36}(\?version=\d{1,6})?$/.test(back || '') ? back : null });
     const q = new URLSearchParams({ response_type: 'code', client_id: clientId, redirect_uri: redirectUri, scope, state, nonce,
       code_challenge: b64u(crypto.createHash('sha256').update(verifier).digest()), code_challenge_method: 'S256', ...(resource && { resource }) });
     return { url: `${m.authorization_endpoint}?${q}`, state };
@@ -98,7 +99,7 @@ function momentLogin({ issuer, clientId, clientSecret, resource, publicUrl, scop
     let claims;
     try { claims = verifyJws(tok.id_token, await keys()); }
     catch (e) { if (!/signing key|signature/.test(e.message)) throw e; claims = verifyJws(tok.id_token, await keys(true)); } // key rotation
-    return checkClaims(claims, { issuer, clientId, nonce: tx.nonce, now: now() / 1000 });
+    return { ...checkClaims(claims, { issuer, clientId, nonce: tx.nonce, now: now() / 1000 }), back: tx.back };
   }
 
   return { issuer, redirectUri, start, callback };

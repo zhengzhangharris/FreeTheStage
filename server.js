@@ -158,7 +158,7 @@ http.createServer(async (req, res) => {
     // ---- Login with Moment: the server holds state, nonce and the PKCE verifier; the browser holds only a state cookie ----
     if (req.method === 'GET' && p === '/auth/moment/start') {
       if (!M.login) return send(res, 404, { error: 'Moment login is not configured on this server' });
-      const tx = await M.login.start();
+      const tx = await M.login.start({ back: url.searchParams.get('back') });
       return redirect(res, tx.url, { 'set-cookie': setCookie('arena_oidc', tx.state, 600, '/auth/moment') });
     }
     if (req.method === 'GET' && p === '/auth/moment/callback') {
@@ -167,7 +167,7 @@ http.createServer(async (req, res) => {
       try {
         const id = await M.login.callback({ code: url.searchParams.get('code'), state: url.searchParams.get('state'), error: url.searchParams.get('error'), bound });
         const { token } = space.loginMoment(id.iss, id.sub);
-        return redirect(res, '/?login=moment', { 'set-cookie': [clear, setCookie('arena', token, 2592000)] });
+        return redirect(res, id.back ? `${id.back}${id.back.includes('?') ? '&' : '?'}login=moment` : '/?login=moment', { 'set-cookie': [clear, setCookie('arena', token, 2592000)] });
       } catch (err) {
         console.error('Moment login failed:', err.message);
         return redirect(res, '/?login_error=' + encodeURIComponent(err.message.slice(0, 120)), { 'set-cookie': clear });
@@ -252,7 +252,9 @@ http.createServer(async (req, res) => {
     }
     // static: only the page, its scripts and uploaded loot photos, never .env or anything else in the folder
     // a contract's permanent link: the page itself; it asks the API, which answers only the contract's parties
-    const file = p === '/' || /^\/contracts\/[0-9a-f-]{36}$/.test(p) ? 'index.html' : p.slice(1);
+    if (req.method === 'GET' && /^\/contracts\/[0-9a-f-]{36}$/.test(p)) // <base>: the page's scripts load from the root, not /contracts/
+      return send(res, 200, fs.readFileSync(path.join(__dirname, 'index.html'), 'utf8').replace('<head>', '<head><base href="/">'), TYPES['.html'], { 'cache-control': 'no-store' });
+    const file = p === '/' ? 'index.html' : p.slice(1);
     if (req.method === 'GET' && (file === 'index.html' || /^src\/[\w-]+\.js$/.test(file))) return send(res, 200, fs.readFileSync(path.join(__dirname, file)), TYPES[path.extname(file)]);
     send(res, 404, { error: 'not found' });
   } catch (err) {

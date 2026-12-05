@@ -344,6 +344,9 @@ input[type=range]::-moz-range-thumb{width:24px;height:24px;border-radius:50%;bac
 .lcard .cta{font-size:15px;padding:9px 12px}
 .lcard.rec{cursor:pointer;width:100%;text-align:left;color:inherit;font:inherit}.lcard.rec .amt{font:400 20px var(--display);color:var(--gold)}
 .chip{display:inline-block;margin-top:3px;padding:2px 8px;border-radius:99px;font:400 11px var(--display);letter-spacing:.04em;background:#5b6487;color:#fff}
+.cta.moment{display:block;text-align:center;text-decoration:none;background:#1f1a3a;color:#fff}.hint.or{text-align:center;margin-top:10px}
+.steps4{display:grid;gap:6px;margin:10px 0}.steps4 div{display:flex;gap:8px;align-items:center;padding:7px 10px;border:2px solid #0002;border-radius:12px;background:#fff8}.steps4 b{font:400 13px var(--display);flex:1}.steps4 small{font:500 12px var(--body);color:var(--dim);text-align:right}
+.recd.again .rcard{animation:none}.hashl{font:500 11px ui-monospace,monospace;word-break:break-all;color:var(--dim)}
 .chip.ok{background:#2f9e6c}.chip.warn{background:#e0a02a;color:#3a2408}.chip.bad{background:#d64560}.chip.void{background:#7a7f99}
 .recd .big{text-align:center;font:400 34px var(--display);color:#a8431e;margin:0}.recd .rcard{transform:none}.recd .rcard div{grid-template-columns:96px 1fr}
 .recd .proof a{display:block;margin:3px 0}.lcard.mine{border-color:var(--gold)}.hint.note{color:var(--gold);text-align:center}#waitP p{margin:6px 0;text-align:center}
@@ -450,14 +453,20 @@ input[type=range]::-moz-range-thumb{width:24px;height:24px;border-radius:50%;bac
 
   <section class="deck" id="st1">
     <p class="party" hidden></p>
-    <div class="step cform" id="loginStep" hidden><h2>WHO ARE YOU?</h2><input id="handle" maxlength="20" placeholder="Your handle, e.g. mark" aria-label="Your handle">
-      <p class="hint">One login per browser (a stand-in for Moment login). To play the other side, open another browser profile, an incognito window, or a phone on the same Wi-Fi.</p></div>
+    <div class="step cform" id="loginStep" hidden><h2 id="loginH">WHO ARE YOU?</h2>
+      <a class="cta moment" id="momentBtn" href="/auth/moment/start" hidden>🔑 LOG IN WITH MOMENT</a>
+      <p class="hint" id="momentHint" hidden>Moment only tells the Arena who you are (no email, no name). Your contracts’ index syncs to your Moment account.</p>
+      <p class="hint or" id="devOr" hidden>or, for a quick demo, a nickname:</p>
+      <input id="handle" maxlength="20" placeholder="Your handle, e.g. mark" aria-label="Your handle">
+      <p class="hint" id="devHint">One login per browser. To play the other side, open another browser profile, an incognito window, or a phone on the same Wi-Fi.</p>
+      <p class="hint note" id="loginErr" hidden></p></div>
     <div class="step" id="champStep"><h2><i>1</i>PICK YOUR CHAMP</h2><div class="row" style="--n:5" id="champRow"></div></div>
     <button class="cta" id="enter">TAKE THE STAGE!</button>
   </section>
   <section class="deck" id="st2" hidden>
     <p class="party" hidden></p>
     <div class="step"><h2><i>2</i>PICK THE VENUE</h2><div class="row" style="--n:2" id="sceneRow"></div></div>
+    <div class="step" id="kindStep"><h2>📜 THE CONTRACT IS FOR A</h2><div class="row" style="--n:3" id="kindRow"></div></div>
     <div class="nav"><button class="cta alt" data-to="st1">BACK</button><button class="cta" data-to="st3">NEXT</button></div>
   </section>
   <section class="deck" id="st3" hidden>
@@ -495,6 +504,7 @@ input[type=range]::-moz-range-thumb{width:24px;height:24px;border-radius:50%;bac
     <button class="cta" id="sellBtn">📦 SELL SOMETHING</button>
     <button class="cta alt" id="recBtn">📜 MY CONTRACTS</button>
     <button class="cta alt" id="demoBtn">🤖 ADD DEMO CANDIDATES</button>
+    <button class="cta alt" id="logoutBtn">🚪 LOG OUT</button>
   </section>
   <section class="deck" id="recP" hidden>
     <div class="step"><h2>📜 MY CONTRACTS</h2><p class="hint">Only you can see this list. Tap a contract to open it.</p><div id="recList"></div></div>
@@ -618,8 +628,9 @@ LOOT.custom={name:'Your own',base:300,svg:ic('<rect x="6" y="6" width="36" heigh
 const ROLE={sell:{name:'SELL IT',svg:ic('<circle cx="24" cy="28" r="14" fill="#ffc83d" stroke="#a86a10" stroke-width="3"/><path d="M24 4v14m-6-6l6-8 6 8" stroke="#58d6a0" stroke-width="5" fill="none" stroke-linecap="round" stroke-linejoin="round"/>')},
   buy:{name:'BUY IT',svg:ic('<path d="M4 8h7l5 22h20l5-14H14" stroke="#7ec8ff" stroke-width="5" fill="none" stroke-linecap="round" stroke-linejoin="round"/><circle cx="19" cy="38" r="4" fill="#ffc83d"/><circle cx="34" cy="38" r="4" fill="#ffc83d"/>')}};
 const OBJ={fair:{name:'FAIREST DEAL',em:'⚖️',sub:'Split the gains evenly'},seller:{name:'MAX SELLER REVENUE',em:'💰',sub:'Best price for the seller'}};
+const KIND={performance:{name:'PERFORMANCE',em:'🎤',sub:'A show or a set'},venue:{name:'VENUE',em:'🏟️',sub:'Renting a place'},service:{name:'SERVICE',em:'🛠️',sub:'Work for a fee'}};
 const SCENE={concert:{name:'LIVE STAGE'},garden:{name:'GARDEN LAWN'},gallery:{name:'ART GALLERY'},auction:{name:'AUCTION HOUSE'}};
-const S={agent:'built',ext:{url:'',name:'',uaid:''},clauses:Clauses.DEFAULTS.map(c=>({...c})),picks:['any','any'],custom:{name:'',desc:'',details:'',img:null,sha:null},role:'sell',item:'cam',me:'nuo',obj:'fair',scene:'concert',goal:0,floor:0,mode:'arena',party:null};
+const S={agent:'built',ext:{url:'',name:'',uaid:''},clauses:Clauses.DEFAULTS.map(c=>({...c})),picks:['any','any'],custom:{name:'',desc:'',details:'',img:null,sha:null},role:'sell',item:'cam',me:'nuo',obj:'fair',scene:'concert',kind:'performance',goal:0,floor:0,mode:'arena',party:null};
 const BRAIN={built:{name:'BUILT-IN',sub:'GPT agent',em:'🧠'},own:{name:'MY OWN',sub:'Connect an endpoint',em:'🔌'}};
 // server mode: the logged-in user, the listing they bid on, their own sealed order and the live game
 const SV={user:null,listing:null,order:null,game:null,t:0};
@@ -770,12 +781,13 @@ function watch(){
   clearTimeout(watch.t);const o=onchain;if(!o?.key)return;
   api('run?key='+o.key).then(r=>{if(o!==onchain)return;Object.assign(o,r);renderChain();renderBox();renderVerdict();if(!o.done||(box?.rev!=null&&!o.txs.some(t=>t.label.startsWith('Moment'))))watch.t=setTimeout(watch,2500)},()=>{watch.t=setTimeout(watch,5000)});
 }
-if(location.protocol.startsWith('http'))api('health').then(h=>{srv=h;const m=$('#mode');m.textContent=`LIVE AGENTS · ${h.ai.split(" ")[0].toUpperCase()}${h.chain?' · HEDERA':''}`;m.classList.add('on');agentUI();SV.user=h.user;if(SV.user){S.me=SV.user.champ;champTiles();seat();lobby()}formUI()},()=>{});
+if(location.protocol.startsWith('http'))api('health').then(h=>{srv=h;const m=$('#mode');m.textContent=`LIVE AGENTS · ${h.ai.split(" ")[0].toUpperCase()}${h.chain?' · HEDERA':''}`;m.classList.add('on');agentUI();SV.user=h.user;if(SV.user?.champ){S.me=SV.user.champ;champTiles();seat();lobby()}formUI();afterLogin()},()=>{});
 (function init(){
   mood('host','idle');
   AGENTS.forEach((id,i)=>world.insertAdjacentHTML('beforeend',`<div class="char agent" id="c-${id}" style="--d:${i}"></div>`));
   champTiles();agentTiles();
   tiles('#sceneRow','scene',SCENE,(k,v)=>`<span class="sw sw-${k}"></span>${v.name}`);
+  tiles('#kindRow','kind',KIND,(k,v)=>`<span style="font-size:26px;line-height:1.2">${v.em}</span>${v.name}<small>${v.sub}</small>`);
   tiles('#roleRow','role',ROLE,(k,v)=>v.svg+v.name,1);
   tiles('#lootRow','item',LOOT,(k,v)=>v.svg+v.name);
   objTiles();seat();lobby();prices(true);showLoot();clauseUI();
@@ -905,15 +917,21 @@ async function present(getFound,getRules){
 /* ---------- the space (with the local server): one login per browser, sealed orders, the referee matches on the server ---------- */
 // what the order form shows: a seller lists loot and sets the clauses; a buyer answers the seller's clauses and never sets the goal
 function formUI(){
-  const live=!!SV.user,buy=!!SV.listing;
-  $('#roleStep').hidden=live;$('#goalStep').hidden=buy;$('#loginStep').hidden=!srv.ok||live;$('#champStep').hidden=live;
+  const live=!!SV.user?.champ,buy=!!SV.listing,L=srv.login||{dev:true},fresh=!!SV.user&&!SV.user.champ; // fresh: logged in with Moment, no champ yet
+  $('#roleStep').hidden=live;$('#goalStep').hidden=buy;$('#loginStep').hidden=!srv.ok||live;$('#champStep').hidden=live;$('#kindStep').hidden=buy;
+  $('#momentBtn').hidden=$('#momentHint').hidden=!L.moment||fresh;$('#devOr').hidden=!L.moment||!L.dev||fresh;
+  $('#handle').hidden=$('#devHint').hidden=!L.dev&&!fresh;$('#devHint').hidden=fresh||!L.dev;
+  $('#loginH').textContent=fresh?'✅ LOGGED IN WITH MOMENT · YOUR NAME?':'WHO ARE YOU?';$('#handle').placeholder=fresh?'A name others see, e.g. mark':'Your handle, e.g. mark';
   $('#enter').textContent=srv.ok?'ENTER THE SPACE':'TAKE THE STAGE!';
   document.querySelectorAll('.deck .party').forEach(p=>{p.hidden=!live;p.textContent=buy?`BIDDING ON: ${SV.listing.loot.name.toUpperCase()}`:'SELLING';p.classList.toggle('b',buy)});
   clauseUI();
 }
 $('#enter').onclick=async()=>{
   if(busy)return;if(!srv.ok){stage.classList.remove('in-lobby');show('st2');toStage();return}
-  if(!SV.user)try{SV.user=(await api('login',{handle:$('#handle').value,champ:S.me})).user}catch(err){return alert(err)}
+  try{
+    if(!SV.user){if(!(srv.login||{dev:true}).dev)return $('#momentBtn').click();SV.user=(await api('login',{handle:$('#handle').value,champ:S.me})).user}
+    else if(!SV.user.champ)SV.user=(await api('profile',{handle:$('#handle').value,champ:S.me})).user;
+  }catch(err){return alert(err)}
   enterSpace();
 };
 function enterSpace(){
@@ -955,7 +973,7 @@ async function records(){
   let list=[];try{list=(await api('records')).records}catch(err){if(err===401){SV.user=null;formUI();return show('st1')}}
   SV.records=list;
   $('#recList').innerHTML=list.map((r,i)=>{const [t,c]=REC[r.status]||[r.status.toUpperCase(),''];
-    return `<button class="lcard rec" data-rec="${i}">${recArt(r)}<div><b>${h(r.item.name)}</b><small>${r.role==='sell'?'You sell':'You buy'} · with ${who(r)} · ${when(r.at)}</small><span class="chip ${c}">${t}</span></div><span class="amt">${r.price!=null?cash(r.price):'—'}</span></button>`}).join('')
+    return `<button class="lcard rec" data-rec="${i}">${recArt(r)}<div><b>${h(r.item.name)}</b><small>${r.role==='sell'?'You sell':'You buy'} · with ${who(r)} · ${when(r.at)}</small><span class="chip ${c}">${t}</span>${r.contract?.sync==='synced'?' <span class="chip ok">ON MOMENT ✓</span>':''}</div><span class="amt">${r.price!=null?cash(r.price):'—'}</span></button>`}).join('')
     ||'<p class="hint">No contracts yet. Sell or bid on something in the space.</p>';
 }
 function record(r){
@@ -968,10 +986,51 @@ function record(r){
       ${row('CLAUSES',r.clauses.length?r.clauses.map(x=>`${h(x.label)}: <b style="all:unset;font-weight:700">${x.value.toUpperCase()}</b>`).join('<br>'):'None')}
       ${row('PROTOCOL',r.protocol?.rounds?Solver.describe(r.protocol):'—')}${row('FAIR PRICE',fair)}${r.yourLimit!=null?row('YOUR LIMIT',`${cash(r.yourLimit)} <small>(only you see this)</small>`):''}${row('DATE',when(r.at))}</div>
     <h4>ON-CHAIN PROOF</h4><div class="proof">${links.length?links.map(([u,l])=>link(u,l+' ↗')).join(''):'<p>Not on chain (offline or still settling).</p>'}</div>
-    <button class="cta" id="closeD">GOT IT</button></div>`;
-  $('#sheet').hidden=false;$('#closeD').onclick=()=>$('#sheet').hidden=true;
+    ${r.contract?'<button class="cta go" id="openK">📜 OPEN THE CONTRACT</button>':''}<button class="cta" id="closeD">GOT IT</button></div>`;
+  $('#sheet').hidden=false;$('#closeD').onclick=()=>$('#sheet').hidden=true;if(r.contract)$('#openK').onclick=()=>openContract(r.contract.id,r.contract.version);
 }
 $('#recBtn').onclick=records;
+/* ---------- a contract: its permanent link (/contracts/<id>?version=N), for its two parties only ---------- */
+// four separate facts, never merged: both sides confirmed · the index is on Moment · Moment's demo event arrived · it ran on Hedera
+const SYNC={synced:['ON BOTH MOMENT ACCOUNTS','ok'],pending:['SYNCING…','warn'],retrying:['RETRYING','warn'],not_queued:['AFTER BOTH CONFIRM','void'],not_linked:['ARENA ONLY · NOT BOTH ON MOMENT','void'],rejected:['MOMENT REFUSED IT','bad'],conflict:['CONFLICT ON MOMENT','bad']};
+async function openContract(id,version,again){clearTimeout(openContract.t);
+  let v;try{v=await api(`contracts/${id}${version?'?version='+(+version):''}`)}catch(err){$('#sheet').innerHTML=`<div class="recd"><h3>📜 CONTRACT</h3><p class="hint">${err===401?'Log in to open this contract.':'This contract is not yours to see, or it does not exist. Only its two parties can open it.'}</p><button class="cta" id="closeD">OK</button></div>`;$('#sheet').hidden=false;$('#closeD').onclick=()=>$('#sheet').hidden=true;return}
+  const B=v.body,K=KIND[v.kind]||KIND.performance,row=(k,x)=>`<div><b>${k}</b><span>${x}</span></div>`,evs=v.runs.flatMap(r=>r.events),last=evs[evs.length-1];
+  const [st,sc]=SYNC[v.sync.status]||[v.sync.status.toUpperCase(),''],conf=v.confirmations.length;
+  const step=(ok,name,txt,cls)=>`<div><span class="chip ${cls||(ok?'ok':'void')}">${ok?'✓':cls==='warn'&&/^simulated/.test(txt)?'≈':cls==='bad'?'!':'…'}</span><b>${name}</b><small>${txt}</small></div>`;
+  const ex=last&&(last.status==='executed'?['✓ '+(last.tx?link(last.tx,'reportRevenue tx ↗'):'done'),'ok']:last.status==='simulated'?['simulated (no Hedera on this server)','warn']:[last.status+(last.error?': '+h(last.error):''),last.status==='failed'?'bad':'warn']);
+  $('#sheet').innerHTML=`<div class="recd${again?' again':''}"><h3>📜 ${h(B.title)}</h3><p class="big">${cash(B.price.amount_minor/100)}</p>
+    <p style="text-align:center"><span class="chip">${K.em} ${K.name}</span> <span class="chip ${v.status==='confirmed'?'ok':v.status==='waiting'?'warn':'void'}">${v.status.toUpperCase()}</span></p>
+    <div class="steps4">${step(v.status==='confirmed','CONTRACT CONFIRMED',v.status==='confirmed'?'both sides, same version':`${conf} of 2 sides`)}
+      ${step(v.sync.status==='synced','INDEX SYNCED',st+(v.sync.error&&v.sync.status!=='not_linked'?' · '+h(v.sync.error):''),sc)}
+      ${step(!!last,'EVENT RECEIVED',last?`Moment demo ticket data · ${cash(last.gross_minor/100)}${last.replay?' · replay':''}`:'none yet')}
+      ${step(ex?.[1]==='ok','ON-CHAIN EXECUTED',ex?ex[0]:'—',ex?.[1])}</div>
+    <div class="rcard">${row('YOU',v.you==='seller'?'Seller':'Buyer')}${row('VERSION',`v${v.version}${v.latest>v.version?` (latest is v${v.latest})`:''}`)}
+      ${row('CLAUSES',B.clauses.length?B.clauses.map(x=>`${h(x.label)}: ${x.value.toUpperCase()}`).join('<br>'):'None')}${row('PROTOCOL',Solver.describe({firstMover:B.protocol.first_mover,mode:B.protocol.mode,rounds:B.protocol.rounds}))}
+      ${row('SHA-256',`<span class="hashl">${v.terms_sha256}</span>`)}${row('LINK',`<span class="hashl">${h(v.url)}</span>`)}</div>
+    <p class="hint">The full text stays on the Arena. Moment keeps only an index (who, kind, version, this hash, who confirmed when). Ticket events here are synthetic demo data, not real sales.</p>
+    ${v.status==='confirmed'&&v.sync.status==='synced'?'<button class="cta go" id="demoK">🎟️ RUN MOMENT DEMO SALES</button>':''}
+    ${['rejected','conflict','retrying'].includes(v.sync.status)?'<button class="cta alt" id="retryK">↻ RETRY THE SYNC</button>':''}
+    <button class="cta alt" id="reK">↻ REFRESH</button><button class="cta" id="closeD">CLOSE</button></div>`;
+  $('#sheet').hidden=false;$('#closeD').onclick=()=>{$('#sheet').hidden=true;if(location.pathname!=='/')history.replaceState(null,'','/')};
+  $('#reK').onclick=()=>openContract(id,v.version,1);
+  // keep watching while something is on its way: the sync, a requested demo event, or its execution
+  const moving=['pending','retrying'].includes(v.sync.status)||v.runs.some(r=>!r.events.length&&r.dispatch?.status!=='failed'&&Date.now()-r.at<60e3)||evs.some(e=>['received','retrying'].includes(e.status));
+  if(moving)openContract.t=setTimeout(()=>{if(!$('#sheet').hidden&&$('#reK'))openContract(id,v.version,1)},2000);
+  const d=$('#demoK');if(d)d.onclick=async()=>{d.disabled=true;try{await api(`contracts/${id}/demo`,{})}catch(err){alert(err)}openContract(id,v.version,1)};
+  const rt=$('#retryK');if(rt)rt.onclick=()=>api(`contracts/${id}/retry`,{}).then(()=>openContract(id,v.version,1),alert);
+}
+// after the page loads: a Moment login error, the ?login marker, or a contract link to open
+function afterLogin(){
+  const q=new URLSearchParams(location.search),err=q.get('login_error'),k=/^\/contracts\/([0-9a-f-]{36})$/.exec(location.pathname);
+  if(err){$('#loginErr').hidden=false;$('#loginErr').textContent='Moment login failed: '+err}
+  if(q.has('login')||err)history.replaceState(null,'',location.pathname+(k&&q.get('version')?'?version='+(+q.get('version')):''));
+  if(!k)return;
+  if(SV.user)return openContract(k[1],q.get('version'));
+  $('#momentBtn').href='/auth/moment/start?back='+encodeURIComponent(location.pathname+(q.get('version')?'?version='+(+q.get('version')):''));
+  $('#loginErr').hidden=false;$('#loginErr').textContent='Log in to open this contract. Only its two parties can see it.';
+}
+$('#logoutBtn').onclick=()=>api('logout',{}).then(()=>{SV.user=null;SV.order=SV.game=null;clearTimeout(SV.t);formUI();show('st1')},()=>{});
 $('#recBack').onclick=()=>{show('spaceP');poll()};
 $('#recList').onclick=e=>{const b=e.target.closest('[data-rec]');if(b)record(SV.records[+b.dataset.rec])};
 $('#demoBtn').onclick=()=>api('demo',{on:true}).then(poll,()=>{});
@@ -980,7 +1039,7 @@ $('#goBtn').onclick=()=>api('go',{}).then(poll,()=>{});
 // seal the order: the numbers, clause picks and agent endpoint go to the server only
 async function seal(){
   const buy=!!SV.listing,own=extOf();
-  const b=buy?{listing:SV.listing.id,goal:S.goal,cap:S.floor,picks:S.picks,ext:own}:{loot:lootOf(),clauses:S.clauses,goal:S.goal,floor:S.floor,picks:S.picks,obj:S.obj,ext:own,scene:S.scene};
+  const b=buy?{listing:SV.listing.id,goal:S.goal,cap:S.floor,picks:S.picks,ext:own}:{loot:lootOf(),clauses:S.clauses,goal:S.goal,floor:S.floor,picks:S.picks,obj:S.obj,ext:own,scene:S.scene,kind:S.kind};
   try{await api(buy?'bid':'sell',b)}catch(err){alert(err);return enterSpace()}
   clearStage();stage.classList.add('in-lobby');show('waitP');mood(S.me,'happy');poll();
 }
@@ -1024,7 +1083,7 @@ function verdict({deal,price,sell,loot,me,grades,sign}){
       <div class="dir"><span>◀ WORSE FOR YOU</span><span>BETTER FOR YOU ▶</span></div><i class="stampv ${sk}${deal&&x(D.d)>50?' at-l':''}">${sl}</i></div>
     <p class="why" id="why">${why}</p>
     <div class="acts" id="acts">${deal?`<button class="cta gavelb" id="sign">🔨 ACCEPT &amp; CONFIRM</button>${D.overturn?'<button class="cta go" id="overturn">✋ OVERTURN · RENEGOTIATE</button>':''}
-      <small>${brief.live&&onchain?'Confirming signs the contract, pays the seller from escrow on Hedera and mints the contract NFT.':'Confirming signs the contract. Nothing is final before the gavel comes down.'}</small>`
+      <small>${brief.live&&onchain?'Confirming signs the contract, pays the seller from escrow on Hedera and mints the contract NFT.':'Confirming signs the contract. Nothing is final before the gavel comes down.'}</small><small id="kline"></small>`
       :'<button class="cta" id="sign">SEAL THE RESULT</button>'}</div>
     <details class="more"><summary>🔍 How the referee scored it</summary>
       <div class="zone"><div class="bar">${dots}<b class="tro" style="left:${pos(V.mid)}%" title="fair price">🏆</b>${deal?`<b class="pin" style="left:${pos(price)}%" title="the deal">📍</b>`:''}</div></div>
@@ -1032,6 +1091,10 @@ function verdict({deal,price,sell,loot,me,grades,sign}){
       ${grades}<p class="vchain" id="vchain"></p><button class="cta alt det" data-details>🔍 ALL THE DETAILS</button></details></div>`;
   $('#veil').hidden=false;renderVerdict();
   const lot=$('#lotc'),note=t=>{$('#why').innerHTML=t};
+  // the exact contract this gavel confirms: its version and hash, and where its index goes once both sides confirm
+  let K=null;const kline=async()=>{const g=await api('game?id='+SV.game.id).catch(()=>null);K=g?.contract;const e=$('#kline');if(!K||!e)return;
+    e.innerHTML=`📜 Contract v${K.version} · <span class="hashl">${K.terms_sha256.slice(0,12)}…</span> · ${(KIND[K.kind]||KIND.performance).name.toLowerCase()}. Once both sides confirm, its index syncs to both parties’ Moment accounts${SV.user?.moment?'':' (you are not logged in with Moment: it stays on the Arena)'}.`};
+  if(brief.live&&deal)kline();
   const gavel=async()=>{lot.insertAdjacentHTML('beforeend','<i class="gavelfx">🔨</i>');await sleep(420);lot.classList.add('hit');quake();
     const s=lot.querySelector('.stampv');s.classList.remove('ok','bad','wow','warn','void');s.classList.add('sold');s.textContent=deal?'SOLD!':'SEALED';await sleep(900)};
   // live: the other side's decision can end this card while it is open (an overturn, or nobody confirming in time)
@@ -1044,7 +1107,8 @@ function verdict({deal,price,sell,loot,me,grades,sign}){
   $('#sign').onclick=async()=>{
     const btn=$('#sign');if(btn.disabled)return;btn.disabled=true;
     if(!brief.live||!deal){await gavel();return sign()}
-    let g;try{g=await api('confirm',{game:SV.game.id})}catch(err){btn.disabled=false;return note('⚠️ '+h(err))}
+    if(!K)await kline();if(!K){btn.disabled=false;return note('⚠️ The contract is still being drawn up. Try again in a second.')}
+    let g;try{g=await api('confirm',{game:SV.game.id,version:K.version,terms_sha256:K.terms_sha256})}catch(err){btn.disabled=false;return note('⚠️ '+h(err))}
     await gavel();if(g.confirm.status!=='waiting')return over(g.confirm);
     $('#acts').innerHTML='<small>🔨 Your gavel is down. Waiting for the other side to confirm…</small>';
   };
