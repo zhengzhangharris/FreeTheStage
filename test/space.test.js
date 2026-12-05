@@ -86,3 +86,28 @@ test('sealed prices are clamped into the mechanism menu’s domain and clauses s
   assert.deepStrictEqual(l.bids.get(b.id).goal, 440);
   S.cancel(a);
 });
+
+test('a deal waits for both parties; only a side it is below the estimate for may overturn, and the orders go back to the referee', () => {
+  const { space } = require('../src/space.js'), Judge = require('../src/judge.js');
+  const S = space({ window: 1e9 }), a = S.login('a', 'gu'), b = S.login('b', 'tie'), games = [];
+  S.onMatch = g => games.push(g);
+  const l = S.sell(a, { loot: { key: 'cam' }, clauses: [], floor: 100, goal: 200, picks: [] });
+  S.bid(b, { listing: l.id, goal: 200, cap: 300 });
+  const g = S.go(a), est = Judge.estimate(g.rules.candidates);
+  g.result = { deal: true, price: est.low - 10, winner: 'tie' }; S.awaitConfirm(g); S.finish(g);
+  assert.deepStrictEqual([S.viewGame(a, g.id).confirm.standing, S.viewGame(b, g.id).confirm.standing], ['below', 'above']);
+  assert.throws(() => S.overturn(b, g.id), /estimate/);
+  S.confirm(b, g.id);
+  assert.strictEqual(g.confirm.status, 'waiting', 'one confirm is not enough');
+  S.overturn(a, g.id);
+  assert.strictEqual(g.confirm.status, 'overturned');
+  assert.strictEqual(S.viewGame(b, g.id).confirm.by, 'other');
+  assert.throws(() => S.confirm(b, g.id), /decided/);
+  assert.strictEqual(games.length, 2, 'the same sealed orders are matched again');
+  assert.strictEqual(S.viewMe(b).game, games[1].id);
+  const g2 = games[1];
+  g2.result = { deal: true, price: est.low, winner: 'tie' }; S.awaitConfirm(g2);
+  assert.throws(() => S.overturn(a, g2.id), /estimate/, 'inside the band: no overturn');
+  S.confirm(a, g2.id); S.confirm(b, g2.id);
+  assert.strictEqual(g2.confirm.status, 'confirmed');
+});

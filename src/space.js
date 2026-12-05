@@ -7,6 +7,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const Solver = require('./solver.js');
 const Clauses = require('./clauses.js');
+const Judge = require('./judge.js');
 const ids = require('./agent-ids.js');
 const Q = require('../spe/enumerate.js');
 
@@ -102,6 +103,38 @@ function space({ dir, table = Q.table(), window = 10000, now = Date.now, rnd = M
     onMatch(g);
     return g;
   }
+  // After a deal both deal parties confirm before the referee settles it on-chain and mints the contract (bots confirm at
+  // once). A party whose deal sits below the referee's estimate band, as its own side sees it, may overturn instead: the
+  // deal is void and the same sealed orders go back to the referee for a new negotiation.
+  function awaitConfirm(g) {
+    const buyer = g.result?.winner && g.buyers.find(uid => users.get(uid).champ === g.result.winner), need = [g.seller, buyer].filter(Boolean);
+    const got = need.filter(uid => users.get(uid).bot);
+    return (g.confirm = { need, got, status: got.length === need.length ? 'confirmed' : 'waiting', by: null, next: null });
+  }
+  const sideOf = (g, uid) => (uid === g.seller ? 'seller' : 'buyer');
+  const standingOf = (g, uid) => Judge.standing(Judge.estimate(g.rules.candidates), g.result?.price ?? null, sideOf(g, uid));
+  function decide(u, gid) {
+    const g = games.get(gid), c = g?.confirm;
+    if (!c || !c.need.includes(u.id)) throw new Error('not your deal to confirm');
+    if (c.status !== 'waiting') throw new Error('this deal is already decided');
+    return g;
+  }
+  function confirm(u, gid) {
+    const g = decide(u, gid), c = g.confirm;
+    if (!c.got.includes(u.id)) c.got.push(u.id);
+    if (c.need.every(uid => c.got.includes(uid))) c.status = 'confirmed';
+    return g;
+  }
+  function overturn(u, gid) {
+    const g = decide(u, gid), c = g.confirm;
+    if (standingOf(g, u.id) !== 'below') throw new Error('only a deal below the referee’s estimate can be overturned');
+    c.status = 'overturned'; c.by = u.id;
+    const l = listings.get(g.listing); l.status = 'open'; l.game = null;
+    for (const uid of c.need) if (uid !== u.id) note(uid, `The ${sideOf(g, u.id)} overturned the deal on “${l.loot.name}”: it was below the referee’s estimate for them. The agents negotiate again.`);
+    c.next = referee(l)?.id ?? null;
+    return g;
+  }
+  const expire = g => { if (g.confirm?.status === 'waiting') g.confirm.status = 'expired'; return g; };
   const go = u => { const l = orderOf(u); if (l && l.seller === u.id && l.bids.size) return referee(l); return null; };
   const finish = g => { g.done = true; listings.get(g.listing).status = 'closed'; };
 
@@ -159,11 +192,13 @@ function space({ dir, table = Q.table(), window = 10000, now = Date.now, rnd = M
       ...(open && { benchmark: R.benchmark, spe: R.spe }) };
     const counterparts = (sell ? g.buyers : [g.seller]).map(pub);
     if (open) (g.seen ??= new Set()).add(u.id);
-    return { id: g.id, role: sell ? 'sell' : 'buy', me, counterparts, loot: g.brief.loot, scene: g.brief.scene, rules, rounds: g.rounds.map(mine), done: g.done, result: g.result, chainKey: g.chainKey,
+    const c = g.confirm, confirm = c && { status: c.status, party: c.need.includes(u.id), mine: c.got.includes(u.id), by: c.by ? (c.by === u.id ? 'you' : 'other') : null, next: c.next,
+      standing: c.need.includes(u.id) ? standingOf(g, u.id) : null };
+    return { id: g.id, role: sell ? 'sell' : 'buy', me, counterparts, confirm, loot: g.brief.loot, scene: g.brief.scene, rules, rounds: g.rounds.map(mine), done: g.done, result: g.result, chainKey: g.chainKey,
       fees: g.fees || [], income: income() };
   }
 
-  return { CHAMPS, users, listings, games, login, byToken, sell, bid, cancel, go, referee, finish, setDemo, viewSpace, viewMe, viewGame,
+  return { CHAMPS, users, listings, games, login, byToken, sell, bid, cancel, go, referee, finish, awaitConfirm, confirm, overturn, expire, setDemo, viewSpace, viewMe, viewGame,
     set onMatch(f) { onMatch = f; } };
 }
 
