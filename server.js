@@ -88,20 +88,27 @@ async function runGame(g) {
   if (run) chain.finish(run); // the envelopes open and the benchmark is verified while the parties look at the verdict
   // settling (pay or refund, the terms hash, the contract NFT) waits for both deal parties to confirm; a no-deal settles now
   g.settle = deal => {
-    if (!run) return;
+    if (!run) return space.record(g);
+    space.record(g, proofOf(run));
     chain.settle(run, { winner, deal, price: deal ? acc.price : 0, grades }, async (ok, units, json) => {
       const id = run.id.toString(), rec = await hcs?.submit(json);
       if (rec) run.txs.push({ label: 'Full deal terms published on HCS (sha256 stored in the contract)', url: rec.url });
-      if (!ok || !deal || !nft) return;
-      run.nft = await nft.mint(`ARENA v7 #${id} ${units}u ${grades.seller}${grades.buyer}${rec ? ` terms:${rec.transactionId}` : ''}`, g.me);
-      run.txs.push(...run.nft.txs);
-    });
+      if (ok && deal && nft) {
+        run.nft = await nft.mint(`ARENA v7 #${id} ${units}u ${grades.seller}${grades.buyer}${rec ? ` terms:${rec.transactionId}` : ''}`, g.me);
+        run.txs.push(...run.nft.txs);
+      }
+    }).catch(err => run.errors.push(err.message)).then(() => space.record(g, proofOf(run)));
   };
   if (acc) { space.awaitConfirm(g); g.confirm.timer = setTimeout(() => decided(space.expire(g)), CONFIRM_MS); g.confirm.timer.unref?.(); }
   space.finish(g);
+  space.record(g);
   hcs?.logGuards(run?.key ?? g.id, g.rounds);
   decided(g);
 }
+// the on-chain proof of one deal for its contract record: links to the settlement, the full terms on HCS and the NFT
+const proofOf = run => ({ deal: run.id?.toString() ?? null, contract: `https://hashscan.io/testnet/contract/${chain.ADDRESS}`,
+  settle: run.txs.find(t => t.label.startsWith('Settlement'))?.url ?? null, terms: run.txs.find(t => t.label.startsWith('Full deal terms'))?.url ?? null,
+  nft: run.nft?.url ?? null, termsHash: run.finalTerms ?? null });
 // once the parties decide: confirmed settles the deal; overturned or expired voids it (all escrow refunded)
 const CONFIRM_MS = +process.env.CONFIRM_MS || 10 * 60 * 1000;
 function decided(g) {
@@ -141,6 +148,7 @@ http.createServer(async (req, res) => {
     if (req.method === 'GET') {
       if (p === '/api/space') return send(res, 200, space.viewSpace(user));
       if (p === '/api/me') return send(res, 200, space.viewMe(user));
+      if (p === '/api/records') return send(res, 200, space.viewRecords(user));
       if (p === '/api/game') { const v = space.viewGame(user, url.searchParams.get('id')); return v ? send(res, 200, v) : send(res, 404, { error: 'no game' }); }
     }
     if (req.method === 'POST') {
@@ -151,7 +159,7 @@ http.createServer(async (req, res) => {
         if (p === '/api/bid') return send(res, 200, { listing: space.bid(user, body).id });
         if (p === '/api/cancel') return send(res, 200, { ok: space.cancel(user) });
         if (p === '/api/go') return send(res, 200, { game: space.go(user)?.id ?? null });
-        if (p === '/api/confirm') { const g = space.confirm(user, body.game); decided(g); return send(res, 200, space.viewGame(user, g.id)); }
+        if (p === '/api/confirm') { const g = space.confirm(user, body.game); space.record(g); decided(g); return send(res, 200, space.viewGame(user, g.id)); }
         if (p === '/api/overturn') { const g = space.overturn(user, body.game); decided(g); return send(res, 200, space.viewGame(user, g.id)); }
         if (p === '/api/demo') { space.setDemo(body.on); return send(res, 200, { demo: !!body.on }); }
       } catch (err) { return send(res, 400, { error: err.message }); }

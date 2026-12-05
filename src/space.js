@@ -24,6 +24,10 @@ function space({ dir, table = Q.table(), window = 10000, now = Date.now, rnd = M
   let seq = 0, demo = false;
   const id = p => `${p}${++seq}`;
   try { for (const u of JSON.parse(fs.readFileSync(file, 'utf8'))) { users.set(u.id, u); tokens.set(u.token, u); seq = Math.max(seq, +u.id.slice(1) || 0); } } catch {}
+  // each user's own contract records (one per game they played in), kept on disk: only their side, never the other's limits
+  const recFile = dir && path.join(dir, 'records.json'), records = new Map();
+  try { for (const [uid, list] of Object.entries(JSON.parse(fs.readFileSync(recFile, 'utf8')))) records.set(uid, list); } catch {}
+  const saveRecords = () => { if (recFile) { fs.mkdirSync(dir, { recursive: true }); fs.writeFileSync(recFile, JSON.stringify(Object.fromEntries(records))); } };
   const save = () => { if (!file) return; fs.mkdirSync(dir, { recursive: true }); fs.writeFileSync(file, JSON.stringify([...users.values()].filter(u => !u.bot).map(({ id, handle, champ, token }) => ({ id, handle, champ, token })))); };
 
   function login(handle, champ) {
@@ -99,6 +103,7 @@ function space({ dir, table = Q.table(), window = 10000, now = Date.now, rnd = M
     const g = { id: id('g'), listing: l.id, seller: s.id, buyers: kept.map(([uid]) => uid), rules, rounds: [], done: false, end: null, chainKey: null, result: null,
       brief: { role: 'sell', goal: sealed.goal, floor: sealed.floor, obj: sealed.obj, loot: l.loot, own: sealed.ext, scene: l.scene }, me: s.champ, rivals: kept.map(([uid]) => users.get(uid).champ),
       agents: Object.fromEntries([[s.champ, { ...CHAMPS[s.champ], ext: sealed.ext }], ...kept.map(([uid, b]) => [users.get(uid).champ, { ...CHAMPS[users.get(uid).champ], goal: b.goal, ext: b.ext }])]) };
+    g.at = now(); g.bidsAt = Object.fromEntries(kept.map(([uid, b]) => [uid, { cap: b.cap }]));
     l.status = 'playing'; l.game = g.id; games.set(g.id, g);
     onMatch(g);
     return g;
@@ -138,6 +143,37 @@ function space({ dir, table = Q.table(), window = 10000, now = Date.now, rnd = M
   const expire = g => { if (g.confirm?.status === 'waiting') g.confirm.status = 'expired'; return g; };
   const go = u => { const l = orderOf(u); if (l && l.seller === u.id && l.bids.size) return referee(l); return null; };
   const finish = g => { g.done = true; listings.get(g.listing).status = 'closed'; };
+
+  // A contract record as one participant keeps it: the item, price, counterpart, clauses, venue, the verdict against the
+  // fair (SPE) price from their own side, the status and the on-chain proof. Their own limit is theirs to see; the other
+  // side's limit never goes in. proof = { deal, contract, settle, terms, nft } (links), from the server.
+  function recordFor(g, uid, proof) {
+    const sell = g.seller === uid, u = users.get(uid), res = g.result || {}, c = g.confirm;
+    const winner = res.winner ? g.buyers.find(b => users.get(b).champ === res.winner) : null;
+    const lost = !sell && res.deal && winner !== uid;
+    const other = sell ? (winner ? [winner] : g.buyers) : [g.seller];
+    const status = !g.done ? 'playing' : lost ? 'lost' : !res.deal ? 'no deal' : !c ? 'confirmed' : c.status === 'expired' ? 'void' : c.status;
+    const dev = res.deal && !lost ? Judge.deviation(g.rules.benchmark, res.price, sell ? 'seller' : 'buyer') : null;
+    const own = sell ? g.brief : null, bid = !sell ? g.bidsAt?.[uid] : null;
+    return { game: g.id, at: g.at || now(), role: sell ? 'sell' : 'buy', champ: u.champ, item: { name: g.brief.loot.name, key: g.brief.loot.key, img: g.brief.loot.img || null },
+      venue: g.brief.scene || null, counterparts: other.map(pub).map(({ handle, champ, bot }) => ({ handle, champ, bot })),
+      price: res.deal ? res.price : null, status, by: c?.by ? (c.by === uid ? 'you' : 'other') : null, next: c?.next ?? null,
+      clauses: (g.rules.terms || []).map(t => ({ label: t.label, value: t.value })), protocol: { firstMover: g.rules.firstMover, mode: g.rules.mode, rounds: g.rules.rounds },
+      fairPrice: g.done ? g.rules.benchmark?.mid ?? null : null, verdict: dev && { level: dev.level, pct: Math.round(Math.abs(dev.d) * 100) },
+      yourLimit: sell ? own.floor : bid?.cap ?? null, proof: proof || null };
+  }
+  // write (or update) the record of game g for every user who played in it
+  function record(g, proof) {
+    if (!g.done) return;
+    for (const uid of [g.seller, ...g.buyers]) {
+      if (users.get(uid)?.bot) continue;
+      const list = records.get(uid) || [], r = recordFor(g, uid, proof ?? list.find(x => x.game === g.id)?.proof), i = list.findIndex(x => x.game === r.game);
+      if (i >= 0) list[i] = r; else list.push(r);
+      records.set(uid, list);
+    }
+    saveRecords();
+  }
+  const viewRecords = u => ({ records: [...(records.get(u.id) || [])].reverse() });
 
   // demo candidates: bot users that list loot and bid on new listings with random sealed numbers around the item's value
   const BOTS = [['@luna', 'nuo'], ['@kai_07', 'gen'], ['@zora', 'ye'], ['@pixel', 'tie'], ['@mr.fox', 'gu']];
@@ -199,7 +235,7 @@ function space({ dir, table = Q.table(), window = 10000, now = Date.now, rnd = M
       fees: g.fees || [], income: income() };
   }
 
-  return { CHAMPS, users, listings, games, login, byToken, sell, bid, cancel, go, referee, finish, awaitConfirm, confirm, overturn, expire, setDemo, viewSpace, viewMe, viewGame,
+  return { CHAMPS, users, listings, games, login, byToken, sell, bid, cancel, go, referee, finish, awaitConfirm, confirm, overturn, expire, setDemo, viewSpace, viewMe, viewGame, record, viewRecords,
     set onMatch(f) { onMatch = f; } };
 }
 

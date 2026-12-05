@@ -60,6 +60,20 @@ test('two users: sealed orders stay private, the referee matches them and both s
   assert.deepStrictEqual(gB.rules.terms.map(t => [t.label, t.value]), [['Shipping included', 'yes'], ['Returns allowed', 'no']]);
   assert.strictEqual((await (await fetch(base + '/api/game?id=' + me.game)).json()).error, 'log in first');
 
+  // each user's contract record: only their own, with their own limit and never the other side's
+  let rA, rB;
+  for (let i = 0; i < 50; i++) { rA = log('A', await A.call('/api/records')).json; rB = log('B', await B.call('/api/records')).json; if (rA.records.length && rB.records.length) break; await new Promise(r => setTimeout(r, 100)); }
+  assert.deepStrictEqual([rA.records.length, rB.records.length], [1, 1]);
+  const [ra, rb] = [rA.records[0], rB.records[0]];
+  assert.deepStrictEqual([ra.role, rb.role, ra.game, rb.game], ['sell', 'buy', me.game, me.game]);
+  assert.deepStrictEqual([ra.counterparts.map(c => c.handle), rb.counterparts.map(c => c.handle)], [['bob'], ['alice']]);
+  assert.deepStrictEqual([ra.yourLimit, rb.yourLimit], [330, 470], 'each sees only their own limit');
+  assert.deepStrictEqual(rb.clauses, [{ label: 'Shipping included', value: 'yes' }, { label: 'Returns allowed', value: 'no' }]);
+  assert.strictEqual(rb.item.name, 'Signed guitar');
+  for (const n of [330, 520]) assert.ok(!JSON.stringify(rB).includes(String(n)) || rB.records[0].fairPrice === n || rB.records[0].price === n, `alice's ${n} not in bob's records`);
+  assert.ok(!JSON.stringify(rA).includes('470') || ra.price === 470 || ra.fairPrice === 470, "bob's cap not in alice's records");
+  assert.strictEqual((await (await fetch(base + '/api/records')).json()).error, 'log in first');
+
   // every response either user got: no private keys of the other side (own /api/me order excepted, reveal after the game excepted)
   const scrub = (j, own) => { const c = JSON.parse(JSON.stringify(j)); if (own) delete c.order; if (c.done) { delete c.rules?.benchmark; delete c.rules?.spe; delete c.rules?.otherPicks; } return c; };
   for (const [who, list] of Object.entries(seen)) for (const j of list) {
@@ -103,6 +117,10 @@ test('a deal waits for both parties; only a side the deal is off the fair price 
   assert.strictEqual(g.confirm.status, 'overturned');
   assert.strictEqual(S.viewGame(b, g.id).confirm.by, 'other');
   assert.throws(() => S.confirm(b, g.id), /decided/);
+  S.record(g);
+  const [ra, rb] = [S.viewRecords(a).records[0], S.viewRecords(b).records[0]];
+  assert.deepStrictEqual([ra.status, ra.by, rb.status, rb.by], ['overturned', 'you', 'overturned', 'other']);
+  assert.deepStrictEqual([ra.verdict.level, rb.verdict.level, ra.yourLimit, rb.yourLimit], ['report', 'better', 100, 300]);
   assert.strictEqual(games.length, 2, 'the same sealed orders are matched again');
   assert.strictEqual(S.viewMe(b).game, games[1].id);
   const g2 = games[1];
