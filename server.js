@@ -165,7 +165,7 @@ http.createServer(async (req, res) => {
       if (!M.login) return send(res, 404, { error: 'Moment login is not configured on this server' });
       const bound = /(?:^|;\s*)arena_oidc=([\w-]{20,100})/.exec(req.headers.cookie || '')?.[1], clear = setCookie('arena_oidc', '', 0, '/auth/moment');
       try {
-        const id = await M.login.callback({ code: url.searchParams.get('code'), state: url.searchParams.get('state'), error: url.searchParams.get('error'), bound });
+        const id = await M.login.callback({ code: url.searchParams.get('code'), state: url.searchParams.get('state'), error: url.searchParams.get('error'), iss: url.searchParams.get('iss'), bound });
         const { token } = space.loginMoment(id.iss, id.sub);
         return redirect(res, id.back ? `${id.back}${id.back.includes('?') ? '&' : '?'}login=moment` : '/?login=moment', { 'set-cookie': [clear, setCookie('arena', token, 2592000)] });
       } catch (err) {

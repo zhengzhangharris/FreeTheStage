@@ -94,8 +94,8 @@ Signature = base64url (no padding) of the HMAC. Nonce: 16–128 chars of `[A-Za-
 | Arena setting | From Moment |
 |---|---|
 | `MOMENT_ISSUER` | the exact `issuer` of `/api/v1/oauth2/mcp/.well-known/openid-configuration` |
-| `MOMENT_CLIENT_ID`, `MOMENT_CLIENT_SECRET` | Arena's registered client (redirect URI `https://freethestage.credex.party/auth/moment/callback`, scope `openid`, PKCE S256) |
-| `MOMENT_TOKEN_AUTH` | `client_secret_basic` (default) or `client_secret_post`, whichever the client is registered with |
+| `MOMENT_CLIENT_ID` (and `MOMENT_CLIENT_SECRET` only if Moment issues confidential clients) | Arena's registered client (redirect URI `https://freethestage.credex.party/auth/moment/callback`, scope `openid`, PKCE S256) |
+| `MOMENT_TOKEN_AUTH` | `none` for a public client (what Moment offers today); `client_secret_basic` or `client_secret_post` for a confidential one |
 | `MOMENT_RESOURCE` | the MCP resource value this environment requires on authorize and token |
 | `MOMENT_API_URL` | Moment backend base URL for the two machine calls |
 | `ARENA_TO_MOMENT_KEYS` | the key id + secret Moment will accept from Arena |
@@ -103,6 +103,12 @@ Signature = base64url (no padding) of the HMAC. Nonce: 16–128 chars of `[A-Za-
 | (Moment needs from Arena) | callback URL, Arena origin and contract link prefix `https://freethestage.credex.party/contracts/`, push URL `https://freethestage.credex.party/api/integrations/moment/demo-ticket-events` |
 
 Also confirm with Moment: the field names in sections 3 and 4 (they follow the plan, Moment has not built them yet), and whether the dispatch call is made by Arena (as here) or from Moment's side.
+
+### What Moment's dev environment offers today (checked Dec 5, 2026)
+
+- Issuer `https://moment-backend-dev-development.up.railway.app/api/v1/oauth2/mcp` (also served at `moment-dev.credex.party`): discovery, JWKS (one Ed25519 key, `EdDSA` ID tokens), `iss` on the authorization response (Arena checks it), token auth `none` only: a **public client** with PKCE and no secret (`MOMENT_TOKEN_AUTH=none`), and an open dynamic registration endpoint (`scripts/register-moment-client.js`).
+- Dev MCP resource (its protected-resource metadata points at the dev issuer): `https://moment-mcp-isolated-development-5c9c.up.railway.app/mcp`.
+- Not there yet (404): the contract index, the dispatch call and the `me/external-contracts` list. Until they are, only login can be tested against the real Moment; the rest runs against the mock.
 
 ## 7. Deploying to https://freethestage.credex.party
 

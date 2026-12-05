@@ -43,7 +43,7 @@ test('Moment login, durable contract, index sync and demo ticket event', { timeo
   await m.listen();
   t.after(() => m.close());
   const env = { ...process.env, ARENA_ENV: 'none', OPENAI_API_KEY: '', HCS_TOPIC_ID: '', HEDERA_PRIVATE_KEY: '', PORT, ARENA_DATA: dir, MATCH_WINDOW_MS: '300', ROUND_PAUSE_MS: '0', SYNC_EVERY_MS: '200',
-    ARENA_PUBLIC_URL: base, MOMENT_ISSUER: m.issuer, MOMENT_CLIENT_ID: 'arena-dev', MOMENT_CLIENT_SECRET: 'dev-secret', MOMENT_RESOURCE: m.resource, MOMENT_API_URL: `http://localhost:${MPORT}`,
+    ARENA_PUBLIC_URL: base, MOMENT_ISSUER: m.issuer, MOMENT_CLIENT_ID: 'arena-dev', MOMENT_CLIENT_SECRET: '', MOMENT_TOKEN_AUTH: 'none', MOMENT_RESOURCE: m.resource, MOMENT_API_URL: `http://localhost:${MPORT}`,
     ARENA_TO_MOMENT_KEYS: 'arena-dev-1:arena-to-moment-dev-secret', MOMENT_TO_ARENA_KEYS: 'moment-dev-1:moment-to-arena-dev-secret', MOMENT_ENV: 'test', ARENA_DEV_LOGIN: '' };
   let srv;
   const startArena = async () => {
@@ -57,6 +57,10 @@ test('Moment login, durable contract, index sync and demo ticket event', { timeo
   assert.deepStrictEqual((await A.call('/api/health')).json.login, { moment: true, dev: false });
   assert.strictEqual((await A.call('/api/login', { handle: 'x', champ: 'gu' })).status, 404, 'nickname login is off once Moment is configured');
   const cb = await A.login('alice-uuid');
+  // an authorization response that names another issuer (RFC 9207 mix-up) is refused
+  const s1 = await B.go(base + '/auth/moment/start'), a1 = await B.go(s1.headers.get('location') + '&as=bob-uuid');
+  const mix = await B.go(a1.headers.get('location').replace(/iss=[^&]+/, 'iss=' + encodeURIComponent('https://evil.example')));
+  assert.match(mix.headers.get('location'), /login_error=/);
   const sc = cb.headers.getSetCookie().find(c => c.startsWith('arena='));
   assert.match(sc, /HttpOnly/); assert.match(sc, /SameSite=Lax/); assert.doesNotMatch(sc, /Domain=/i);
   // the state is single-use and bound to the browser that started the login

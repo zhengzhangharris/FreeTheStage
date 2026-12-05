@@ -81,7 +81,8 @@ function momentLogin({ issuer, clientId, clientSecret, resource, publicUrl, scop
   }
 
   // step 2: the callback. `bound` is the state from this browser's short-lived cookie (it must match: no login CSRF).
-  async function callback({ code, state, error, bound }) {
+  // iss: the authorization response's `iss` parameter (RFC 9207), checked when the issuer sends it (Moment does)
+  async function callback({ code, state, error, bound, iss }) {
     sweep();
     if (error) throw new Error(`Moment says: ${String(error).slice(0, 80)}`);
     const tx = state && pending.get(state);
@@ -89,9 +90,12 @@ function momentLogin({ issuer, clientId, clientSecret, resource, publicUrl, scop
     pending.delete(state); // one use only
     if (!code) throw new Error('no authorization code');
     const m = await discover();
+    if ((iss != null || m.authorization_response_iss_parameter_supported) && iss !== issuer) throw new Error('authorization response from another issuer');
     const body = new URLSearchParams({ grant_type: 'authorization_code', code, redirect_uri: redirectUri, code_verifier: tx.verifier, ...(resource && { resource }) });
     const head = { 'content-type': 'application/x-www-form-urlencoded', accept: 'application/json' };
-    if (clientSecret && tokenAuth === 'client_secret_basic') head.authorization = 'Basic ' + Buffer.from(`${encodeURIComponent(clientId)}:${encodeURIComponent(clientSecret)}`).toString('base64');
+    // public client (token auth `none`, what Moment's discovery offers): client_id in the body, no secret
+    if (tokenAuth === 'none') body.set('client_id', clientId);
+    else if (clientSecret && tokenAuth === 'client_secret_basic') head.authorization = 'Basic ' + Buffer.from(`${encodeURIComponent(clientId)}:${encodeURIComponent(clientSecret)}`).toString('base64');
     else { body.set('client_id', clientId); if (clientSecret) body.set('client_secret', clientSecret); }
     const r = await f(m.token_endpoint, { method: 'POST', headers: head, body });
     const tok = await r.json().catch(() => ({}));

@@ -14,16 +14,18 @@ const ISS_PATH = '/api/v1/oauth2/mcp';
 const b64u = b => Buffer.from(b).toString('base64url');
 const FIXED = [{ event_id: 'demo-sale-001', gross_minor: 10000 }]; // the fixed synthetic ticket sale: $100.00
 
-function mockMoment({ port = 9100, arenaUrl = 'http://localhost:8000', clientId = 'arena-dev', clientSecret = 'dev-secret', resource = null,
+// Shaped like Moment's dev issuer (its discovery, Dec 5 2026): public clients (token auth `none`, PKCE), EdDSA ID tokens,
+// and the `iss` parameter on the authorization response.
+function mockMoment({ port = 9100, arenaUrl = 'http://localhost:8000', clientId = 'arena-dev', resource = null,
   arenaKeys = 'arena-dev-1:arena-to-moment-dev-secret', momentKeys = 'moment-dev-1:moment-to-arena-dev-secret', users = ['alice-uuid', 'bob-uuid', 'carol-uuid'] } = {}) {
   const base = `http://localhost:${port}`, issuer = base + ISS_PATH, aud = resource || base + '/mcp';
-  const { privateKey, publicKey } = crypto.generateKeyPairSync('rsa', { modulusLength: 2048 }), kid = 'mock-' + crypto.randomBytes(4).toString('hex');
-  const jwk = { ...publicKey.export({ format: 'jwk' }), kid, use: 'sig', alg: 'RS256' };
+  const { privateKey, publicKey } = crypto.generateKeyPairSync('ed25519'), kid = 'mock-' + crypto.randomBytes(4).toString('hex');
+  const jwk = { ...publicKey.export({ format: 'jwk' }), kid, use: 'sig', alg: 'EdDSA' };
   const codes = new Map(), links = new Map(), deliveries = [];
   const verifyArena = verifier({ side: 'arena', version: 'arena-hmac-v1', keys: parseKeys(arenaKeys) });
   const signMoment = signer({ side: 'moment', version: 'moment-hmac-v1', keys: parseKeys(momentKeys) });
   const redirectUri = arenaUrl.replace(/\/$/, '') + '/auth/moment/callback';
-  const idToken = claims => { const h = b64u(JSON.stringify({ alg: 'RS256', kid, typ: 'JWT' })), p = b64u(JSON.stringify(claims)); return `${h}.${p}.${b64u(crypto.sign('sha256', Buffer.from(h + '.' + p), privateKey))}`; };
+  const idToken = claims => { const h = b64u(JSON.stringify({ alg: 'EdDSA', kid, typ: 'JWT' })), p = b64u(JSON.stringify(claims)); return `${h}.${p}.${b64u(crypto.sign(null, Buffer.from(h + '.' + p), privateKey))}`; };
   const json = (res, code, body) => { res.writeHead(code, { 'content-type': 'application/json' }); res.end(JSON.stringify(body)); };
   const raw = req => new Promise(ok => { let b = ''; req.on('data', c => (b += c)); req.on('end', () => ok(b)); });
   const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
@@ -45,7 +47,7 @@ function mockMoment({ port = 9100, arenaUrl = 'http://localhost:8000', clientId 
   const server = http.createServer(async (req, res) => {
     const url = new URL(req.url, base), p = url.pathname;
     if (p === ISS_PATH + '/.well-known/openid-configuration') return json(res, 200, { issuer, authorization_endpoint: issuer + '/authorize', token_endpoint: issuer + '/token', jwks_uri: issuer + '/jwks', userinfo_endpoint: issuer + '/userinfo',
-      response_types_supported: ['code'], subject_types_supported: ['public'], id_token_signing_alg_values_supported: ['RS256'], code_challenge_methods_supported: ['S256'], scopes_supported: ['openid'] });
+      authorization_response_iss_parameter_supported: true, token_endpoint_auth_methods_supported: ['none'], response_types_supported: ['code'], subject_types_supported: ['public'], id_token_signing_alg_values_supported: ['EdDSA'], code_challenge_methods_supported: ['S256'], scopes_supported: ['openid'] });
     if (p === ISS_PATH + '/jwks') return json(res, 200, { keys: [jwk] });
     if (p === ISS_PATH + '/authorize') {
       const q = Object.fromEntries(url.searchParams);
@@ -59,13 +61,12 @@ function mockMoment({ port = 9100, arenaUrl = 'http://localhost:8000', clientId 
       }
       const code = crypto.randomBytes(16).toString('hex');
       codes.set(code, { sub: as, ...q, at: Date.now() });
-      res.writeHead(302, { location: `${q.redirect_uri}?code=${code}&state=${encodeURIComponent(q.state)}` });
+      res.writeHead(302, { location: `${q.redirect_uri}?code=${code}&state=${encodeURIComponent(q.state)}&iss=${encodeURIComponent(issuer)}` });
       return res.end();
     }
     if (p === ISS_PATH + '/token' && req.method === 'POST') {
       const f = Object.fromEntries(new URLSearchParams(await raw(req)));
-      const basic = /^Basic (.+)$/.exec(req.headers.authorization || '')?.[1], [cid, sec] = basic ? Buffer.from(basic, 'base64').toString().split(':').map(decodeURIComponent) : [f.client_id, f.client_secret];
-      if (cid !== clientId || sec !== clientSecret) return json(res, 401, { error: 'invalid_client' });
+      if (f.client_id !== clientId || f.client_secret || req.headers.authorization) return json(res, 401, { error: 'invalid_client' }); // a public client
       const c = codes.get(f.code); codes.delete(f.code);
       if (!c || Date.now() - c.at > 60e3 || f.grant_type !== 'authorization_code' || f.redirect_uri !== c.redirect_uri) return json(res, 400, { error: 'invalid_grant' });
       if (b64u(crypto.createHash('sha256').update(f.code_verifier || '').digest()) !== c.code_challenge) return json(res, 400, { error: 'invalid_grant', error_description: 'PKCE' });
@@ -113,7 +114,7 @@ if (require.main === module) {
 ARENA_PUBLIC_URL=${arenaUrl}
 MOMENT_ISSUER=${m.issuer}
 MOMENT_CLIENT_ID=arena-dev
-MOMENT_CLIENT_SECRET=dev-secret
+MOMENT_TOKEN_AUTH=none
 MOMENT_RESOURCE=${m.resource}
 MOMENT_API_URL=http://localhost:${port}
 ARENA_TO_MOMENT_KEYS=arena-dev-1:arena-to-moment-dev-secret
