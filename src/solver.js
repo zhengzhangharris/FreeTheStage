@@ -6,6 +6,11 @@
 (function (root) {
   const DELTA_BPS = 9000; // per-round discount δ = 0.9
   const ROUND_OPTIONS = [3, 4, 5, 6];
+  // The input domain the mechanism menu covers (and spe/qtable.json enumerates): every price is a whole multiple of $10
+  // from $10 to $1,000, so a seller floor and a buyer cap are each one of 100 ticks and any floor <= cap pair is a state
+  // (largest deal zone $990). At most 2 clauses, each picked yes / no / don't care. Inputs outside are clamped to it.
+  const DOMAIN = { min: 10, max: 1000, step: 10, clauses: 2 };
+  const clampPrice = v => Math.min(DOMAIN.max, Math.max(DOMAIN.min, Math.round((Number(v) || 0) / DOMAIN.step) * DOMAIN.step));
 
   // SPE price on the deal zone [floor, cap]. Alternating: the round-t proposer keeps all but what the responder would get
   // as next round's proposer, discounted (x_T = 1, x_t = 1 - δ·x_{t+1}). One-sided: the responder can never counter, so
@@ -35,7 +40,8 @@
     return cands.reduce((best, c) => (score(c) < score(best) || (score(c) === score(best) && c.rounds < best.rounds) ? c : best));
   }
 
-  function solve({ seller, buyer, objective = 'fair' }) {
+  // table (optional): (floor, cap) -> the same list candidates() returns, e.g. the spe/qtable.json lookup
+  function solve({ seller, buyer, objective = 'fair', table }) {
     const lo = seller.floor, hi = buyer.cap, width = hi - lo;
     const span = [seller.floor, seller.value, buyer.value, buyer.cap];
     const pad = (Math.max(...span) - Math.min(...span)) * 0.25 || 10;
@@ -45,7 +51,7 @@
       step: Math.max(1, Math.round(Math.abs(width || pad) / 8)),
     };
     if (width < 0) return { objective, protocol: null, candidates: [], spe: null, benchmark: null, rules: { ...range, rounds: 0, firstMover: null, mode: null } };
-    const cands = candidates(lo, hi), pick = choose(cands, objective, width);
+    const cands = (table && table(lo, hi)) || candidates(lo, hi), pick = choose(cands, objective, width);
     cands.forEach(c => (c.chosen = c === pick));
     const protocol = { firstMover: pick.firstMover, mode: pick.mode, rounds: pick.rounds, deltaBps: DELTA_BPS };
     const band = width * 0.1;
@@ -58,7 +64,7 @@
   }
 
   const describe = p => p ? `${p.firstMover === 'seller' ? 'Seller' : 'Buyer'} opens · ${p.mode === 'alternating' ? 'Alternating offers' : `${p.firstMover === 'seller' ? 'Seller' : 'Buyer'} keeps proposing`} · ${p.rounds} rounds` : 'No deal possible';
-  const api = { solve, spePrice, candidates, describe, DELTA_BPS, ROUND_OPTIONS };
+  const api = { solve, spePrice, candidates, describe, clampPrice, DELTA_BPS, ROUND_OPTIONS, DOMAIN };
   if (typeof module === 'object' && module.exports) module.exports = api;
   else root.Solver = api;
 })(this);
