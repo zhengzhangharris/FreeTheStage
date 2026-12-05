@@ -44,29 +44,100 @@ h1{font-size:34px;color:var(--gold);text-shadow:0 3px 0 var(--wood);text-align:c
 .cloud::before{content:"";position:absolute;left:24%;bottom:35%;width:46%;aspect-ratio:1;border-radius:50%;background:#fff}
 .cloud.c1{left:-50%;bottom:62cqw}.cloud.c2{left:70%;bottom:84cqw;animation-delay:-4s;scale:.8}.cloud.c3{left:10%;bottom:108cqw;animation-delay:-7s;scale:.6}
 
-/* scene 1: Big Top, a warm striped circus tent */
-.sc-tent{background:#101630;--floor:radial-gradient(circle at 50% 60%,#0000 0 40%,#161d3acc 85%),repeating-conic-gradient(#34467e 0 25%,#42569c 0 50%) 0 0/20cqw 20cqw}
-.sc-tent .wall{background:linear-gradient(#0000 40%,#161d3acc),repeating-linear-gradient(90deg,#e9546b 0 10cqw,#fff1d6 10cqw 20cqw)}
-.sc-tent .crowd{background:radial-gradient(circle at 50% 55%,#1a2146 0 4.4cqw,#0000 4.6cqw) 0 0/10cqw 13cqw repeat-x,radial-gradient(circle at 50% 80%,#262e5c 0 4.4cqw,#0000 4.6cqw) 5cqw 0/10cqw 13cqw repeat-x}
-.sc-tent .beam{background:linear-gradient(#fff6c466,#fff6c400 85%)}
-.sc-tent .hud::before{content:"";position:absolute;inset:0 0 auto;height:5cqw;
-  background:radial-gradient(circle at 50% 0,var(--gold) 0 4.6cqw,#0000 4.8cqw) 0 0/18cqw 5cqw repeat-x,radial-gradient(circle at 50% 0,#c73a52 0 4.6cqw,#0000 4.8cqw) 9cqw 0/18cqw 5cqw repeat-x}
-.sc-tent .hud::after{content:"";position:absolute;inset:5.4cqw 0 auto;height:2.4cqw;background:radial-gradient(circle,#fff8c9 0 .8cqw,#0000 .9cqw) 0 0/9cqw 2.4cqw repeat-x;animation:twinkle .9s steps(2) infinite}
-/* scene 2: Cloud Garden, a sunny floating lawn */
-.sc-sky{background:linear-gradient(#5db8ff,#d9f4ff 44%,#f6fdff);--floor:radial-gradient(circle at 50% 60%,#0000 0 50%,#2f8f5a77 92%),repeating-conic-gradient(#6fcf7a 0 25%,#8be093 0 50%) 0 0/20cqw 20cqw}
-.sc-sky .wall.l,.sc-sky .wall.r,.sc-sky .beam,.sc-neon .wall.l,.sc-neon .wall.r{display:none}
-.sc-sky .wall.b{background:radial-gradient(ellipse 30% 9% at 26% 100%,#6fcf7a 0 99%,#0000 100%),radial-gradient(ellipse 36% 12% at 70% 100%,#58b96c 0 99%,#0000 100%),
-  radial-gradient(circle at 68% 66%,#fffbe0 0 9cqw,#ffe27a99 9cqw 13cqw,#0000 13.4cqw),linear-gradient(#5db8ff 52%,#d9f4ff)}
-.sc-sky .crowd{background:radial-gradient(circle at 50% 55%,#ff9db8 0 4.4cqw,#0000 4.6cqw) 0 0/10cqw 13cqw repeat-x,radial-gradient(circle at 50% 80%,#ffe27a 0 4.4cqw,#0000 4.6cqw) 5cqw 0/10cqw 13cqw repeat-x}
-.sc-sky .cloud{display:block}
-/* scene 3: Neon Grid, a night-time synth arcade */
-.sc-neon{background:linear-gradient(#0d0530,#3a0f6e 30%,#c2379a 41.8%,#0d0530 42%);
-  --floor:radial-gradient(circle at 50% 60%,#0000 0 45%,#0d0530dd 92%),repeating-linear-gradient(90deg,#3df5ff 0 .7cqw,#0000 .7cqw 17.5cqw),repeating-linear-gradient(#ff4fa3 0 .7cqw,#0000 .7cqw 17.5cqw),#1a0b4a}
-.sc-neon .wall.b{background:repeating-linear-gradient(#0000 0 3cqw,#7a2390 3cqw 4.6cqw) 50% 100%/24% 12% no-repeat,
-  radial-gradient(circle at 50% 87%,#ffe27a 0 12cqw,#ff7a59 20cqw,#ff3d8b 28cqw,#0000 28.4cqw),
-  radial-gradient(circle,#fff 0 .7cqw,#0000 .8cqw) 0 0/23cqw 19cqw,radial-gradient(circle,#9be8ff 0 .5cqw,#0000 .6cqw) 11cqw 8cqw/31cqw 23cqw,linear-gradient(#0d0530 52%,#3a0f6e 80%,#c2379a)}
-.sc-neon .crowd{background:repeating-linear-gradient(90deg,#3df5ffcc 0 3cqw,#0000 3cqw 5cqw,#ff4fa3cc 5cqw 8cqw,#0000 8cqw 10cqw);height:9cqw}
-.sc-neon .beam{background:linear-gradient(#3df5ff88,#3df5ff00 85%)}.sc-neon .beam.b2{background:linear-gradient(#ff4fa388,#ff4fa300 85%)}
+/* venues: real event spaces for an experience economy. Each scene restyles the same 3D set (back/side walls, floor,
+   crowd, two light beams, clouds, the host's stand and the loot pedestal) with CSS only. */
+.sc-garden .wall.l,.sc-garden .wall.r,.sc-garden .beam{display:none}
+/* scene 1: Live Stage, a night concert with an LED wall, speaker stacks and a crowd with phone lights */
+.sc-concert{background:#0b0718;--floor:radial-gradient(circle at 50% 60%,#0000 0 40%,#0b0718dd 88%),repeating-linear-gradient(90deg,#33244a 0 9.4cqw,#1c1229 9.4cqw 10cqw)}
+.sc-concert .wall.b{background:
+  repeating-linear-gradient(#0000 0 2cqw,#0b0718aa 2cqw 2.6cqw) left 82cqw bottom 30cqw/96cqw 46cqw no-repeat,
+  repeating-linear-gradient(90deg,#0000 0 2cqw,#0b0718aa 2cqw 2.6cqw) left 82cqw bottom 30cqw/96cqw 46cqw no-repeat,
+  radial-gradient(circle at 50% 60%,#ffe27a 0 6cqw,#ff7a59 12cqw,#0000 16cqw) left 82cqw bottom 30cqw/96cqw 46cqw no-repeat,
+  linear-gradient(135deg,#3df5ff,#7d5fe0 45%,#ff4fa3) left 82cqw bottom 30cqw/96cqw 46cqw no-repeat,
+  linear-gradient(#0b0718,#0b0718) left 80cqw bottom 28cqw/100cqw 50cqw no-repeat,
+  repeating-linear-gradient(#141020 0 7cqw,#2a2340 7cqw 8cqw) left 58cqw bottom 0/18cqw 48cqw no-repeat,
+  repeating-linear-gradient(#141020 0 7cqw,#2a2340 7cqw 8cqw) left 184cqw bottom 0/18cqw 48cqw no-repeat,
+  linear-gradient(#05030d 30%,#24104a)}
+.sc-concert .wall.l,.sc-concert .wall.r{background:repeating-linear-gradient(90deg,#0000 0 18cqw,#7d5fe055 18cqw 19cqw),linear-gradient(#05030d,#24104a)}
+.sc-concert .crowd{height:16cqw;background:
+  radial-gradient(circle,#fff 0 .7cqw,#0000 .8cqw) 2.4cqw 0/10cqw 16cqw repeat-x,
+  linear-gradient(90deg,#0000 2.5cqw,#120b22 2.5cqw 3.3cqw,#0000 3.3cqw) 0 1cqw/10cqw 9cqw repeat-x,
+  radial-gradient(circle at 50% 60%,#120b22 0 4.4cqw,#0000 4.6cqw) 0 3cqw/10cqw 13cqw repeat-x,
+  radial-gradient(circle at 50% 85%,#1d1236 0 4.4cqw,#0000 4.6cqw) 5cqw 3cqw/10cqw 13cqw repeat-x}
+.sc-concert .beam.b1{background:linear-gradient(#ff4fa399,#ff4fa300 85%)}.sc-concert .beam.b2{background:linear-gradient(#3df5ff99,#3df5ff00 85%)}
+.sc-concert .hud::before{content:"";position:absolute;inset:0 0 auto;height:3.4cqw;background:repeating-linear-gradient(45deg,#8a93b8 0 .5cqw,#0000 .5cqw 2.4cqw),repeating-linear-gradient(-45deg,#8a93b8 0 .5cqw,#0000 .5cqw 2.4cqw),#2a2340;border-bottom:.6cqw solid #8a93b8}
+.sc-concert .hud::after{content:"";position:absolute;inset:3.6cqw 0 auto;height:3.4cqw;background:radial-gradient(circle at 50% 0,#ff4fa3 0 1.8cqw,#0000 1.9cqw) 0 0/16cqw 3.4cqw repeat-x,radial-gradient(circle at 50% 0,#3df5ff 0 1.8cqw,#0000 1.9cqw) 8cqw 0/16cqw 3.4cqw repeat-x;animation:twinkle .6s steps(2) infinite}
+.sc-concert .ped{background:repeating-linear-gradient(#141020 0 3.4cqw,#2a2340 3.4cqw 4cqw)}
+/* scene 2: Garden Lawn, an afternoon party on the grass under string lights */
+.sc-garden{background:linear-gradient(#7cc7ff,#d9f4ff 44%,#f6fdff);--floor:radial-gradient(circle at 50% 60%,#0000 0 50%,#2f8f5a77 92%),repeating-linear-gradient(90deg,#74d27f 0 12cqw,#63c06f 12cqw 24cqw)}
+.sc-garden .wall.b{background:
+  radial-gradient(ellipse 50% 50% at 50% 100%,#3f9e5a 0 99%,#0000 100%) left 10cqw bottom 0/90cqw 34cqw no-repeat,
+  radial-gradient(ellipse 50% 50% at 50% 100%,#3f9e5a 0 99%,#0000 100%) left 160cqw bottom 0/90cqw 34cqw no-repeat,
+  radial-gradient(circle,#ffc83d 0 1.2cqw,#0000 1.4cqw) left 100cqw bottom 44cqw/60cqw 3cqw space no-repeat,
+  linear-gradient(to top left,#fff 50%,#0000 50.5%) left 95cqw bottom 30cqw/35cqw 16cqw no-repeat,
+  linear-gradient(to top right,#fff 50%,#0000 50.5%) left 130cqw bottom 30cqw/35cqw 16cqw no-repeat,
+  repeating-linear-gradient(90deg,#fff 0 7cqw,#ffd7e0 7cqw 14cqw) left 95cqw bottom 0/70cqw 30cqw no-repeat,
+  radial-gradient(circle,#4fb56a 0 13cqw,#0000 13.2cqw) left 34cqw bottom 30cqw/28cqw 28cqw no-repeat,
+  linear-gradient(#8a5424,#8a5424) left 46cqw bottom 0/4cqw 34cqw no-repeat,
+  radial-gradient(circle,#4fb56a 0 15cqw,#0000 15.2cqw) left 190cqw bottom 32cqw/32cqw 32cqw no-repeat,
+  linear-gradient(#8a5424,#8a5424) left 204cqw bottom 0/4cqw 36cqw no-repeat,
+  radial-gradient(circle at 70% 50%,#fffbe0 0 9cqw,#ffe27a99 9cqw 13cqw,#0000 13.4cqw) left 140cqw bottom 70cqw/40cqw 30cqw no-repeat,
+  linear-gradient(#7cc7ff 52%,#d9f4ff)}
+.sc-garden .crowd{background:radial-gradient(circle at 50% 55%,#ff9db8 0 4.4cqw,#0000 4.6cqw) 0 0/10cqw 13cqw repeat-x,radial-gradient(circle at 50% 80%,#7d5fe0 0 4.4cqw,#0000 4.6cqw) 5cqw 0/10cqw 13cqw repeat-x}
+.sc-garden .cloud{display:block}
+.sc-garden .hud::before{content:"";position:absolute;inset:0 0 auto;height:6cqw;background:radial-gradient(70% 100% at 50% 0,#0000 0 80%,#4a2a0e 82% 90%,#0000 92%) 0 0/10cqw 4.6cqw repeat-x}
+.sc-garden .hud::after{content:"";position:absolute;inset:2.6cqw 0 auto;height:3cqw;background:radial-gradient(circle,#fff3a8 0 1cqw,#ffc83d88 1.2cqw,#0000 1.6cqw) 2cqw 0/10cqw 3cqw repeat-x;animation:twinkle 1.4s steps(2) infinite}
+.sc-garden .ped{background:linear-gradient(#fff,#e7dcc6)}
+/* scene 3: Art Gallery, white walls, framed works under track lights, a white plinth */
+.sc-gallery{background:#f3eee6;--floor:radial-gradient(circle at 50% 60%,#0000 0 50%,#5b3a1a55 95%),repeating-linear-gradient(90deg,#c9a072 0 8cqw,#b88d5e 8cqw 8.4cqw),#c9a072}
+.sc-gallery .wall.b{background:
+  linear-gradient(90deg,#f0596f 0 33%,#ffc83d 0 66%,#7ec8ff 0) left 50cqw bottom 34cqw/32cqw 24cqw no-repeat,
+  linear-gradient(#2a2140,#2a2140) left 48.5cqw bottom 32.5cqw/35cqw 27cqw no-repeat,
+  radial-gradient(circle at 40% 35%,#ffc83d 0 5cqw,#0000 5.2cqw) left 112cqw bottom 30cqw/36cqw 40cqw no-repeat,
+  linear-gradient(#3a6ea5 55%,#58d6a0 55%) left 112cqw bottom 30cqw/36cqw 40cqw no-repeat,
+  linear-gradient(#c79a3a,#c79a3a) left 110cqw bottom 28cqw/40cqw 44cqw no-repeat,
+  conic-gradient(from 45deg,#7d5fe0 0 25%,#f0596f 0 50%,#58d6a0 0 75%,#ffc83d 0) left 178cqw bottom 36cqw/26cqw 26cqw no-repeat,
+  linear-gradient(#2a2140,#2a2140) left 176.5cqw bottom 34.5cqw/29cqw 29cqw no-repeat,
+  radial-gradient(ellipse 50% 60% at 50% 0,#fff8e0 0 50%,#0000 100%) left 44cqw bottom 54cqw/44cqw 40cqw no-repeat,
+  radial-gradient(ellipse 50% 60% at 50% 0,#fff8e0 0 50%,#0000 100%) left 108cqw bottom 66cqw/44cqw 40cqw no-repeat,
+  radial-gradient(ellipse 50% 60% at 50% 0,#fff8e0 0 50%,#0000 100%) left 169cqw bottom 58cqw/44cqw 40cqw no-repeat,
+  linear-gradient(#d8cfc0,#d8cfc0) left 0 bottom 0/100% 3cqw no-repeat,
+  linear-gradient(#ece5da 60%,#f6f2ea)}
+.sc-gallery .wall.l,.sc-gallery .wall.r{background:linear-gradient(#0000 92%,#d8cfc0 0),linear-gradient(#e6dfd3,#f2ede4)}
+.sc-gallery .crowd{height:15cqw;background:radial-gradient(circle at 50% 30%,#2a2140 0 3cqw,#0000 3.2cqw) 6cqw 0/34cqw 15cqw repeat-x,linear-gradient(90deg,#0000 2.6cqw,#2a2140 2.6cqw 8.4cqw,#0000 8.4cqw) 6cqw 5cqw/34cqw 10cqw repeat-x,
+  radial-gradient(circle at 50% 30%,#7d5fe0 0 3cqw,#0000 3.2cqw) 22cqw 1cqw/34cqw 15cqw repeat-x,linear-gradient(90deg,#0000 2.6cqw,#7d5fe0 2.6cqw 8.4cqw,#0000 8.4cqw) 22cqw 6cqw/34cqw 10cqw repeat-x}
+.sc-gallery .crowd{animation-duration:2.4s}
+.sc-gallery .beam{background:linear-gradient(#fff6c466,#fff6c400 80%)}
+.sc-gallery .hud::before{content:"";position:absolute;inset:0 0 auto;height:1.4cqw;background:#2a2140}
+.sc-gallery .hud::after{content:"";position:absolute;inset:1.4cqw 0 auto;height:4cqw;background:linear-gradient(90deg,#0000 7cqw,#2a2140 7cqw 11cqw,#0000 11cqw) 0 0/18cqw 4cqw repeat-x,radial-gradient(circle at 50% 100%,#fff8c9 0 1.6cqw,#0000 1.8cqw) 0 0/18cqw 4cqw repeat-x}
+.sc-gallery .ped{background:linear-gradient(#fff,#e9e3d8)}
+.sc-gallery .stand{background:linear-gradient(#fff,#e9e3d8)}
+/* scene 4: Auction House, damask walls, gold frames, chandeliers, a red carpet and raised paddles */
+.sc-auction{background:#2a0f17;--floor:radial-gradient(circle at 50% 60%,#0000 0 45%,#1a080ecc 92%),linear-gradient(90deg,#0000 32%,#b02a40 32% 68%,#0000 68%),repeating-linear-gradient(90deg,#7a4520 0 6cqw,#5f3317 6cqw 6.4cqw)}
+.sc-auction .wall.b{background:
+  linear-gradient(#5b3a1a,#3d6b5a 40%,#c79a3a 80%) left 64cqw bottom 34cqw/30cqw 36cqw no-repeat,
+  linear-gradient(#c79a3a,#8a6420) left 61.5cqw bottom 31.5cqw/35cqw 41cqw no-repeat,
+  radial-gradient(circle at 50% 40%,#f2c7a0 0 6cqw,#0000 6.2cqw) left 166cqw bottom 34cqw/30cqw 36cqw no-repeat,
+  linear-gradient(#2f3b70,#141a33) left 166cqw bottom 34cqw/30cqw 36cqw no-repeat,
+  linear-gradient(#c79a3a,#8a6420) left 163.5cqw bottom 31.5cqw/35cqw 41cqw no-repeat,
+  linear-gradient(#4a1f12,#4a1f12) left 0 bottom 20cqw/100% 1.6cqw no-repeat,
+  repeating-linear-gradient(90deg,#5f3317 0 15cqw,#4a2610 15cqw 16cqw) left 0 bottom 0/100% 20cqw no-repeat,
+  radial-gradient(circle,#a8243a 0 1.6cqw,#0000 1.8cqw) 0 0/10cqw 10cqw,radial-gradient(circle,#a8243a 0 1.6cqw,#0000 1.8cqw) 5cqw 5cqw/10cqw 10cqw,
+  linear-gradient(#6e1a2a,#8a2234)}
+.sc-auction .wall.l,.sc-auction .wall.r{background:linear-gradient(#0000 88%,#5f3317 0),linear-gradient(#5a1422,#7a1e2e)}
+.sc-auction .crowd{height:15cqw;background:
+  radial-gradient(circle,#fff1d6 0 2cqw,#0000 2.2cqw) 3cqw 0/30cqw 15cqw repeat-x,
+  linear-gradient(90deg,#0000 4.7cqw,#4a2a0e 4.7cqw 5.3cqw,#0000 5.3cqw) 0 2cqw/30cqw 8cqw repeat-x,
+  radial-gradient(circle at 50% 55%,#2a1420 0 4.4cqw,#0000 4.6cqw) 0 2cqw/10cqw 13cqw repeat-x,
+  radial-gradient(circle at 50% 85%,#3d1c2a 0 4.4cqw,#0000 4.6cqw) 5cqw 2cqw/10cqw 13cqw repeat-x}
+.sc-auction .beam{background:linear-gradient(#ffe2a066,#ffe2a000 85%)}
+.sc-auction .hud::before{content:"";position:absolute;inset:0 0 auto;height:8cqw;background:
+  radial-gradient(circle at 50% 70%,#fff3c4 0 1.6cqw,#ffc83daa 2.4cqw,#0000 4.6cqw) 0 0/32cqw 8cqw repeat-x,
+  linear-gradient(90deg,#0000 15.7cqw,#c79a3a 15.7cqw 16.3cqw,#0000 16.3cqw) 0 0/32cqw 4cqw repeat-x}
+.sc-auction .hud::after{content:"";position:absolute;inset:4cqw 0 auto;height:3cqw;background:radial-gradient(circle,#fff8c9 0 .6cqw,#0000 .7cqw) 0 0/4cqw 3cqw repeat-x;
+  -webkit-mask:radial-gradient(ellipse 5cqw 1.6cqw at 16cqw 50%,#000 99%,#0000) 0 0/32cqw 3cqw repeat-x;mask:radial-gradient(ellipse 5cqw 1.6cqw at 16cqw 50%,#000 99%,#0000) 0 0/32cqw 3cqw repeat-x;animation:twinkle 1.1s steps(2) infinite}
+.sc-auction .stand{background:linear-gradient(#8a5424,#5f3317);border-color:#2a1420}
+.sc-auction .ped{background:linear-gradient(#b02a40,#7a1e2e);border-color:#2a1420}
 
 .stand{left:-20%;width:23%;height:9cqw;transform:translateZ(-75cqw);border-radius:1.4cqw;border:.6cqw solid var(--dark);
   background:repeating-linear-gradient(90deg,var(--gold) 0 3cqw,#fff 3cqw 6cqw)}
@@ -207,9 +278,10 @@ button:focus-visible,input:focus-visible{outline:3px solid var(--gold);outline-o
 .tile.big{font-size:22px;padding:12px 4px;flex-direction:row;justify-content:center;gap:8px}
 .tile.big svg{width:34px}
 .sw{display:block;width:100%;height:46px;border-radius:10px;margin-bottom:4px;border:2px solid var(--dark)}
-.sw-tent{background:linear-gradient(#0000 62%,#3a4d8a 62%),repeating-linear-gradient(90deg,#e9546b 0 9px,#fff1d6 9px 18px)}
-.sw-sky{background:radial-gradient(circle at 72% 30%,#fffbe0 0 7px,#0000 8px),linear-gradient(#5db8ff 0 62%,#7ed58a 62%)}
-.sw-neon{background:radial-gradient(circle at 50% 62%,#ffe27a 0 6px,#ff3d8b 13px,#0000 14px),linear-gradient(#0d0530,#c2379a 62%,#1a0b4a 62%)}
+.sw-concert{background:radial-gradient(circle at 50% 40%,#ffe27a 0 5px,#0000 9px),linear-gradient(135deg,#3df5ff,#7d5fe0 45%,#ff4fa3) 50% 6px/60% 24px no-repeat,linear-gradient(#05030d 70%,#33244a 70%)}
+.sw-garden{background:radial-gradient(circle at 78% 28%,#fffbe0 0 6px,#0000 7px),radial-gradient(ellipse 40% 30% at 22% 62%,#3f9e5a 0 98%,#0000),linear-gradient(#7cc7ff 0 62%,#74d27f 62%)}
+.sw-gallery{background:linear-gradient(90deg,#f0596f 0 33%,#ffc83d 0 66%,#7ec8ff 0) 22% 9px/30% 18px no-repeat,linear-gradient(#3a6ea5,#58d6a0) 80% 7px/24% 22px no-repeat,linear-gradient(#ece5da 72%,#c9a072 72%)}
+.sw-auction{background:linear-gradient(#5b3a1a,#c79a3a) 50% 6px/26% 22px no-repeat,linear-gradient(90deg,#0000 34%,#b02a40 34% 66%,#0000 66%) 0 100%/100% 28% no-repeat,linear-gradient(#7a1e2e 72%,#7a4520 72%)}
 .price{display:grid;grid-template-columns:1fr auto;align-items:center;gap:2px 10px}
 .price span{font:400 14px var(--display);color:var(--dim)}
 .price output{font:400 26px var(--display);color:var(--gold);font-variant-numeric:tabular-nums}
@@ -326,7 +398,7 @@ input[type=range]::-moz-range-thumb{width:24px;height:24px;border-radius:50%;bac
 <div class="wrap">
   <header class="top"><h1>AUCTION ARENA</h1><span class="mode" id="mode">OFFLINE DEMO</span></header>
 
-  <div class="stage sc-tent in-lobby" id="stage">
+  <div class="stage sc-concert in-lobby" id="stage">
     <div class="shk"><div class="sway"><div class="world" id="world">
       <div class="wall b"></div><div class="wall l"></div><div class="wall r"></div>
       <div class="cloud c1"></div><div class="cloud c2"></div><div class="cloud c3"></div>
@@ -353,7 +425,7 @@ input[type=range]::-moz-range-thumb{width:24px;height:24px;border-radius:50%;bac
   </section>
   <section class="deck" id="st2" hidden>
     <p class="party" hidden></p>
-    <div class="step"><h2><i>2</i>PICK THE ARENA</h2><div class="row" style="--n:3" id="sceneRow"></div></div>
+    <div class="step"><h2><i>2</i>PICK THE VENUE</h2><div class="row" style="--n:2" id="sceneRow"></div></div>
     <div class="nav"><button class="cta alt" data-to="st1">BACK</button><button class="cta" data-to="st3">NEXT</button></div>
   </section>
   <section class="deck" id="st3" hidden>
@@ -509,8 +581,8 @@ LOOT.custom={name:'Your own',base:300,svg:ic('<rect x="6" y="6" width="36" heigh
 const ROLE={sell:{name:'SELL IT',svg:ic('<circle cx="24" cy="28" r="14" fill="#ffc83d" stroke="#a86a10" stroke-width="3"/><path d="M24 4v14m-6-6l6-8 6 8" stroke="#58d6a0" stroke-width="5" fill="none" stroke-linecap="round" stroke-linejoin="round"/>')},
   buy:{name:'BUY IT',svg:ic('<path d="M4 8h7l5 22h20l5-14H14" stroke="#7ec8ff" stroke-width="5" fill="none" stroke-linecap="round" stroke-linejoin="round"/><circle cx="19" cy="38" r="4" fill="#ffc83d"/><circle cx="34" cy="38" r="4" fill="#ffc83d"/>')}};
 const OBJ={fair:{name:'FAIREST DEAL',em:'⚖️',sub:'Split the gains evenly'},seller:{name:'MAX SELLER REVENUE',em:'💰',sub:'Best price for the seller'}};
-const SCENE={tent:{name:'BIG TOP'},sky:{name:'CLOUD GARDEN'},neon:{name:'NEON GRID'}};
-const S={agent:'built',ext:{url:'',name:'',uaid:''},clauses:Clauses.DEFAULTS.map(c=>({...c})),picks:['any','any'],custom:{name:'',desc:'',details:'',img:null,sha:null},role:'sell',item:'cam',me:'nuo',obj:'fair',scene:'tent',goal:0,floor:0,mode:'arena',party:null};
+const SCENE={concert:{name:'LIVE STAGE'},garden:{name:'GARDEN LAWN'},gallery:{name:'ART GALLERY'},auction:{name:'AUCTION HOUSE'}};
+const S={agent:'built',ext:{url:'',name:'',uaid:''},clauses:Clauses.DEFAULTS.map(c=>({...c})),picks:['any','any'],custom:{name:'',desc:'',details:'',img:null,sha:null},role:'sell',item:'cam',me:'nuo',obj:'fair',scene:'concert',goal:0,floor:0,mode:'arena',party:null};
 const BRAIN={built:{name:'BUILT-IN',sub:'GPT agent',em:'🧠'},own:{name:'MY OWN',sub:'Connect an endpoint',em:'🔌'}};
 // server mode: the logged-in user, the listing they bid on, their own sealed order and the live game
 const SV={user:null,listing:null,order:null,game:null,t:0};
