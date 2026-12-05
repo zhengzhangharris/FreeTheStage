@@ -1,7 +1,8 @@
 // The space: who is logged in, the public loot listings, every user's sealed order and the referee's matching.
 // Sealed numbers, clause picks and agent endpoints live only here. Clients only ever get the view* functions' output,
 // which never holds another user's private data (test/space.test.js checks every JSON response of the server).
-// Login is a placeholder (a handle and a champ, a random session token); real Moment login replaces it later.
+// Accounts: a Moment login binds one account to the verified (iss, sub) of its ID token (src/oidc.js); the nickname login
+// (a handle and a champ) stays as a dev fallback. Sessions are random tokens kept only as sha256 hashes, with an expiry.
 const crypto = require('node:crypto');
 const fs = require('node:fs');
 const path = require('node:path');
@@ -14,43 +15,78 @@ const Q = require('../spe/enumerate.js');
 const CHAMPS = { tie: { name: 'Vaulty', style: 'hard' }, nuo: { name: 'Mochi', style: 'soft' }, gu: { name: 'Puffo', style: 'bluff' }, gen: { name: 'Echo', style: 'echo' }, ye: { name: 'Shade', style: 'snipe' } };
 const PRESETS = { cam: { name: 'Camera', base: 300 }, gtr: { name: 'Guitar', base: 450 }, shoe: { name: 'Kicks', base: 180 }, bot: { name: 'Robot', base: 400 }, gem: { name: 'Gem', base: 480 } };
 const cut = (s, n) => String(s ?? '').trim().slice(0, n);
+const KINDS = ['venue', 'service', 'performance'];
+const SESSION_MS = 30 * 24 * 3600e3;
 const r10 = p => Math.round(p / 10) * 10;
 // a sealed price: a number, snapped into the mechanism menu's domain ($10–$1,000 in $10 steps, Solver.DOMAIN)
 const price = v => { if (!Number.isFinite(Number(v))) throw new Error('bad number'); return Solver.clampPrice(v); };
 
 function space({ dir, table = Q.table(), window = 10000, now = Date.now, rnd = Math.random } = {}) {
   const file = dir && path.join(dir, 'users.json');
-  const users = new Map(), tokens = new Map(), listings = new Map(), games = new Map();
+  const users = new Map(), listings = new Map(), games = new Map();
   let seq = 0, demo = false;
   const id = p => `${p}${++seq}`;
-  try { for (const u of JSON.parse(fs.readFileSync(file, 'utf8'))) { users.set(u.id, u); tokens.set(u.token, u); seq = Math.max(seq, +u.id.slice(1) || 0); } } catch {}
+  try { for (const u of JSON.parse(fs.readFileSync(file, 'utf8'))) { users.set(u.id, u); seq = Math.max(seq, +u.id.slice(1) || 0); } } catch {}
   // each user's own contract records (one per game they played in), kept on disk: only their side, never the other's limits
   const recFile = dir && path.join(dir, 'records.json'), records = new Map();
   try { for (const [uid, list] of Object.entries(JSON.parse(fs.readFileSync(recFile, 'utf8')))) records.set(uid, list); } catch {}
+  // ids keep counting after a restart (game ids key the records and the contracts, so they must never repeat)
+  for (const list of records.values()) for (const r of list) seq = Math.max(seq, +String(r.game).slice(1) || 0);
   const saveRecords = () => { if (recFile) { fs.mkdirSync(dir, { recursive: true }); fs.writeFileSync(recFile, JSON.stringify(Object.fromEntries(records))); } };
-  const save = () => { if (!file) return; fs.mkdirSync(dir, { recursive: true }); fs.writeFileSync(file, JSON.stringify([...users.values()].filter(u => !u.bot).map(({ id, handle, champ, token }) => ({ id, handle, champ, token })))); };
+  const save = () => { if (!file) return; fs.mkdirSync(dir, { recursive: true }); fs.writeFileSync(file, JSON.stringify([...users.values()].filter(u => !u.bot).map(({ id, handle, champ, iss, sub }) => ({ id, handle, champ, ...(iss && { iss, sub }) })))); };
+  // sessions: sha256(token) -> { uid, exp }; the token itself is only ever in the browser's cookie
+  const sessFile = dir && path.join(dir, 'sessions.json'), sessions = new Map(), hashT = t => crypto.createHash('sha256').update(String(t)).digest('hex');
+  try { for (const [h, x] of Object.entries(JSON.parse(fs.readFileSync(sessFile, 'utf8')))) if (x.exp > now() && users.has(x.uid)) sessions.set(h, x); } catch {}
+  for (const u of users.values()) if (u.token) { sessions.set(hashT(u.token), { uid: u.id, exp: now() + SESSION_MS }); delete u.token; } // users.json from before sessions
+  const saveSessions = () => { if (sessFile) { fs.mkdirSync(dir, { recursive: true }); fs.writeFileSync(sessFile, JSON.stringify(Object.fromEntries(sessions))); } };
+  function newSession(u) {
+    for (const [h, x] of sessions) if (x.exp <= now()) sessions.delete(h);
+    const token = crypto.randomBytes(24).toString('hex');
+    sessions.set(hashT(token), { uid: u.id, exp: now() + SESSION_MS }); saveSessions();
+    return token;
+  }
+  const cleanHandle = h => cut(String(h ?? '').replace(/[<>"'&`]/g, ''), 20);
 
+  // the nickname login (dev fallback): a new account every time
   function login(handle, champ) {
     if (!CHAMPS[champ]) throw new Error('pick a champ');
-    const u = { id: id('u'), handle: cut(String(handle ?? '').replace(/[<>"'&`]/g, ''), 20) || 'guest', champ, token: crypto.randomBytes(24).toString('hex') };
-    users.set(u.id, u); tokens.set(u.token, u); save();
+    const u = { id: id('u'), handle: cleanHandle(handle) || 'guest', champ };
+    users.set(u.id, u); save();
+    u.token = newSession(u);
     return u;
   }
-  const byToken = t => tokens.get(t) || null;
+  // a verified Moment identity: the same (iss, sub) always gets the same account; a new one picks its champ afterwards
+  function loginMoment(iss, sub) {
+    let u = [...users.values()].find(x => x.iss === iss && x.sub === sub);
+    if (!u) { u = { id: id('u'), handle: null, champ: null, iss, sub }; users.set(u.id, u); save(); }
+    return { user: u, token: newSession(u) };
+  }
+  function profile(u, b) {
+    if (b.champ != null) { if (!CHAMPS[b.champ]) throw new Error('pick a champ'); if (orderOf(u)) throw new Error('finish your order first'); u.champ = b.champ; }
+    if (b.handle != null) u.handle = cleanHandle(b.handle) || u.handle || 'guest';
+    if (!u.handle) u.handle = 'moment-' + crypto.createHash('sha256').update(u.sub || u.id).digest('hex').slice(0, 4);
+    save();
+    return u;
+  }
+  const byToken = t => { const x = t && sessions.get(hashT(t)); return x && x.exp > now() ? users.get(x.uid) || null : null; };
+  const sessionId = t => (t ? hashT(t).slice(0, 16) : null);
+  const logout = t => { if (t && sessions.delete(hashT(t))) saveSessions(); };
 
   // the user's current order (one at a time): the listing they sell, or the listing they bid on
   const orderOf = u => [...listings.values()].find(l => l.status !== 'closed' && (l.seller === u.id || l.bids.has(u.id))) || null;
   const extOf = x => (x && /^https?:\/\/\S+$/.test(x.url || '') ? { url: cut(x.url, 200), name: cut(x.name, 30) || 'own agent', uaid: cut(x.uaid, 200) } : null);
   const picksOf = (p, n) => Array.from({ length: n }, (_, i) => (Clauses.PICKS.includes(p?.[i]) ? p[i] : 'any'));
 
+  const needChamp = u => { if (!CHAMPS[u.champ]) throw new Error('pick your champ first'); };
   function sell(u, b) {
+    needChamp(u);
     if (orderOf(u)) throw new Error('you already have an order');
     const key = PRESETS[b.loot?.key] ? b.loot.key : 'custom';
     const img = /^\/uploads\/[0-9a-f]{64}\.jpg$/.test(b.loot?.img || '') ? b.loot.img : null;
     const loot = key === 'custom' ? { key, name: cut(b.loot?.name, 40) || 'Mystery item', desc: cut(b.loot?.desc, 140), details: cut(b.loot?.details, 280), img } : { key, name: PRESETS[key].name, desc: '', details: '', img: null };
     const clauses = (Array.isArray(b.clauses) ? b.clauses : []).slice(0, Clauses.MAX).map(c => ({ label: cut(c?.label, 40) || 'Untitled clause', def: 'no' }));
     const floor = price(b.floor), goal = Math.max(floor, price(b.goal));
-    const l = { id: id('l'), seller: u.id, loot, clauses, scene: cut(b.scene, 8), at: now(), status: 'open', bids: new Map(), timer: null, game: null,
+    const l = { id: id('l'), seller: u.id, loot, clauses, scene: cut(b.scene, 8), kind: KINDS.includes(b.kind) ? b.kind : 'performance', at: now(), status: 'open', bids: new Map(), timer: null, game: null,
       sealed: { goal, floor, picks: picksOf(b.picks, clauses.length), obj: b.obj === 'seller' ? 'seller' : 'fair', ext: extOf(b.ext) } };
     listings.set(l.id, l);
     if (demo && !u.bot) botsBid(l);
@@ -61,6 +97,7 @@ function space({ dir, table = Q.table(), window = 10000, now = Date.now, rnd = M
     const l = listings.get(b.listing);
     if (!l || l.status !== 'open') throw new Error('that listing is gone');
     if (l.seller === u.id) throw new Error('that is your own listing');
+    needChamp(u);
     if (orderOf(u)) throw new Error('you already have an order');
     const cap = price(b.cap);
     l.bids.set(u.id, { goal: Math.min(cap, price(b.goal)), cap, picks: picksOf(b.picks, l.clauses.length), ext: extOf(b.ext), at: now() });
@@ -101,7 +138,7 @@ function space({ dir, table = Q.table(), window = 10000, now = Date.now, rnd = M
       rounds: sol.rules.rounds, step: Math.max(10, r10(sol.rules.step)), minPrice: sol.rules.minPrice, maxPrice: sol.rules.maxPrice, lims, clauses: l.clauses, terms: C.terms,
       otherPicks: Object.fromEntries(kept.map(([uid, b]) => [users.get(uid).champ, b.picks])) };
     const g = { id: id('g'), listing: l.id, seller: s.id, buyers: kept.map(([uid]) => uid), rules, rounds: [], done: false, end: null, chainKey: null, result: null,
-      brief: { role: 'sell', goal: sealed.goal, floor: sealed.floor, obj: sealed.obj, loot: l.loot, own: sealed.ext, scene: l.scene }, me: s.champ, rivals: kept.map(([uid]) => users.get(uid).champ),
+      brief: { role: 'sell', goal: sealed.goal, floor: sealed.floor, obj: sealed.obj, loot: l.loot, own: sealed.ext, scene: l.scene, kind: l.kind }, me: s.champ, rivals: kept.map(([uid]) => users.get(uid).champ),
       agents: Object.fromEntries([[s.champ, { ...CHAMPS[s.champ], ext: sealed.ext }], ...kept.map(([uid, b]) => [users.get(uid).champ, { ...CHAMPS[users.get(uid).champ], goal: b.goal, ext: b.ext }])]) };
     g.at = now(); g.bidsAt = Object.fromEntries(kept.map(([uid, b]) => [uid, { cap: b.cap }]));
     l.status = 'playing'; l.game = g.id; games.set(g.id, g);
@@ -180,7 +217,7 @@ function space({ dir, table = Q.table(), window = 10000, now = Date.now, rnd = M
   function setDemo(on) {
     demo = !!on;
     if (!demo) return;
-    for (const [handle, champ] of BOTS) if (![...users.values()].some(u => u.bot && u.handle === handle)) { const u = login(handle, champ); u.bot = true; tokens.delete(u.token); }
+    for (const [handle, champ] of BOTS) if (![...users.values()].some(u => u.bot && u.handle === handle)) { const u = login(handle, champ); u.bot = true; logout(u.token); delete u.token; }
     const bots = [...users.values()].filter(u => u.bot);
     for (const [k, b] of [['gtr', bots[0]], ['bot', bots[1]]]) if (!orderOf(b)) {
       const base = PRESETS[k].base, f = r10(base * (0.8 + rnd() * 0.15));
@@ -205,7 +242,7 @@ function space({ dir, table = Q.table(), window = 10000, now = Date.now, rnd = M
   function viewMe(u) {
     const l = orderOf(u), g = l?.game ? games.get(l.game) : [...games.values()].reverse().find(x => x.seller === u.id || x.buyers.includes(u.id));
     const own = l && (l.seller === u.id ? { role: 'sell', listing: l.id, ...l.sealed, loot: l.loot, clauses: l.clauses } : { role: 'buy', listing: l.id, ...l.bids.get(u.id), loot: l.loot, clauses: l.clauses });
-    return { user: { handle: u.handle, champ: u.champ }, order: own || null, status: l ? (l.status === 'open' ? 'waiting' : 'playing') : 'none',
+    return { user: { handle: u.handle, champ: u.champ, moment: !!u.iss }, order: own || null, status: l ? (l.status === 'open' ? 'waiting' : 'playing') : 'none',
       bidders: l && l.seller === u.id ? l.bids.size : null, due: l?.timer ? l.due : null, game: g && !(g.done && g.seen?.has(u.id)) ? g.id : null, note: notes.get(u.id) || null };
   }
   // one game as one participant sees it: their own side, the counterparts, public moves; prices of the protocols, the
@@ -235,7 +272,7 @@ function space({ dir, table = Q.table(), window = 10000, now = Date.now, rnd = M
       fees: g.fees || [], income: income() };
   }
 
-  return { CHAMPS, users, listings, games, login, byToken, sell, bid, cancel, go, referee, finish, awaitConfirm, confirm, overturn, expire, setDemo, viewSpace, viewMe, viewGame, record, viewRecords,
+  return { CHAMPS, users, listings, games, login, loginMoment, profile, logout, sessionId, byToken, sell, bid, cancel, go, referee, finish, awaitConfirm, confirm, overturn, expire, setDemo, viewSpace, viewMe, viewGame, record, viewRecords,
     set onMatch(f) { onMatch = f; } };
 }
 
