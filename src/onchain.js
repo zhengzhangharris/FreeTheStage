@@ -137,12 +137,19 @@ function chain() {
 
   const revenue = (run, amount) => step(run, () => run.id != null && send(run, 'Moment box office (mock): revenue report', () => as('referee').reportRevenue(run.id, units(amount))));
 
+  // a Moment demo ticket event for a settled deal, by its on-chain id (works after a restart, when the run is gone)
+  const revenueById = async (id, dollars) => {
+    const tx = await as('referee').reportRevenue(BigInt(id), units(dollars));
+    await tx.wait();
+    return { tx: tx.hash, url: txUrl(tx.hash) };
+  };
+
   const status = run => ({ id: run.id?.toString() ?? null, done: run.done, txs: run.txs, errors: run.errors,
     benchmark: run.verified ? { price: run.bench.price, floor: run.bench.floor, cap: run.bench.cap, unit: '$10' } : null,
     contract: run.done && run.id != null ? `https://hashscan.io/testnet/contract/${ADDRESS}` : null, nft: run.nft || null,
     terms: { open: run.termsHash, final: run.finalTerms || null } });
 
-  return { ADDRESS, runs, open, bids, finish, settle, revenue, status };
+  return { ADDRESS, runs, open, bids, finish, settle, revenue, revenueById, status };
 }
 
 module.exports = { chain };
