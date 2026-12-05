@@ -955,7 +955,8 @@ async function enterGame(id){
 }
 
 /* ---------- the referee's verdict: a lot card with the estimate band, the confirm gavel and the overturn ---------- */
-// The estimate is the reasonable range: lowest to highest fair (SPE) price across the mechanism menu (Judge.estimate).
+// The estimate is the reasonable range: lowest to highest SPE price a side can get across the mechanism menu, read from
+// the referee's table row for these inputs (Judge.estimate); outside it, the judge reports that the agent may have fallen short.
 // Each side sees it from its own side only: the track always runs worse → better for YOU (a buyer's is flipped), with
 // no number of the other side on it. Confirming brings down the gavel: only then is the contract signed (and, with the
 // server, settled on Hedera and minted). A deal below the user's range can be overturned and negotiated again.
@@ -969,9 +970,8 @@ function verdict({deal,price,sell,loot,me,grades,sign}){
   const x=p=>{const v=(p-lo)/(hi-lo)*100;return +(sell?v:100-v).toFixed(1)}; // better for you is always to the right
   const [l,r]=[x(sell?E.low:E.high),x(sell?E.high:E.low)],[sl,sk]=deal?STAMP[st]:['NO SALE','void'];
   const why=!deal?`No deal tonight. A reasonable price was anywhere from <b>${cash(E.low)}</b> to <b>${cash(E.high)}</b>.`
-    :st==='inside'?`<b>${cash(price)}</b> sits inside the referee’s reasonable range: every two-sided protocol on the menu lands between ${cash(E.low)} and ${cash(E.high)}.`
-    :st==='below'?`<b>${cash(price)}</b> is ${sell?'below the lowest':'above the highest'} fair price on the menu (${cash(sell?E.low:E.high)}). You may overturn it and send the agents back in.`
-    :`<b>${cash(price)}</b> beats even the ${sell?'highest':'lowest'} fair price on the menu (${cash(sell?E.high:E.low)}). Nice work, ${CHARS[me].name}!`;
+    :st==='inside'?`<b>${cash(price)}</b> sits inside the referee’s reasonable range: under this mechanism menu a side can get anywhere from ${cash(E.low)} to ${cash(E.high)}.`
+    :`⚖️ <b>Judge’s report:</b> <b>${cash(price)}</b> is ${(st==='below')===sell?'below the lowest':'above the highest'} price this mechanism menu allows (${cash((st==='below')===sell?E.low:E.high)}). Your agent may not have represented your best interest.${st==='below'?' You may overturn it and send the agents back in.':''}`;
   // the old benchmark bar, for the curious: tonight's fair price and the other protocols' (only your own end is named)
   const w=V.cap-V.floor||1,pos=p=>Math.max(0,Math.min(100,(p-V.floor)/w*100)).toFixed(1);
   const dots=rules.candidates.filter(c=>!c.chosen).map(c=>`<i class="dot" style="left:${pos(c.price)}%" title="${Solver.describe(c)}: ${cash(c.price)}"></i>`).join('');

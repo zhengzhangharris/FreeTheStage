@@ -16,10 +16,11 @@ test('only letters come out', () => {
 const { estimate, standing } = require('../src/judge.js');
 const Solver = require('../src/solver.js');
 
-test('estimate: min to max SPE of the two-sided protocols in the menu', () => {
-  const c = Solver.candidates(100, 300), alt = c.filter(x => x.mode === 'alternating').map(x => x.price);
-  assert.deepStrictEqual(estimate(c), { low: Math.min(...alt), high: Math.max(...alt) });
-  assert.ok(estimate(c).low > 100 && estimate(c).high < 300, 'narrower than the deal zone');
+test('estimate: min to max SPE over every protocol in the table row', () => {
+  const Q = require('../spe/enumerate.js'), c = Q.table()(100, 300), ps = c.map(x => x.price);
+  assert.strictEqual(c.length, 16);
+  assert.deepStrictEqual(estimate(c), { low: Math.min(...ps), high: Math.max(...ps) });
+  assert.deepStrictEqual(estimate(c), estimate(Solver.candidates(100, 300)), 'table and solver agree');
 });
 test('estimate: nothing to estimate without prices', () => {
   assert.strictEqual(estimate([]), null);

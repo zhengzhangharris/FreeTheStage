@@ -1,5 +1,5 @@
 // Grades each side against the solver's hidden benchmark. Only letters leave this file.
-// estimate(): the referee's estimate band for the verdict, from the SPE prices of the mechanism menu; standing(): where a
+// estimate(): the referee's reasonable range for the verdict, from the SPE prices of the mechanism menu; standing(): where a
 // deal price sits against that band from one side's own point of view (below = worse for that side than the band).
 (function (root) {
   const letter = d => (d <= 0 ? 'A' : d <= 1 ? 'B' : 'C');
@@ -11,16 +11,12 @@
     return { seller: letter((low - price) / w), buyer: letter((price - high) / w) };
   }
 
-  // The band runs from the lowest to the highest SPE price of the protocols in the menu where both sides can counter
-  // (alternating offers). One-sided protocols hand one side the whole surplus (their SPE is the floor or the cap), so with
-  // them the band would always be the whole deal zone and no deal could ever fall outside it. ONE_SIDED_TOO switches them back in.
-  const ONE_SIDED_TOO = false;
+  // The reasonable range: the lowest to the highest price a side can obtain under the mechanism menu for these inputs, i.e.
+  // the min and max SPE price over every protocol in the referee's table row (spe/qtable.json: the candidates the solver
+  // read for this floor and cap). A deal outside it means the agent may not have represented its user's best interest.
   function estimate(candidates) {
-    const all = (candidates || []).filter(c => Number.isFinite(c?.price));
-    const two = all.filter(c => c.mode === 'alternating'), use = ONE_SIDED_TOO || !two.length ? all : two;
-    if (!use.length) return null;
-    const ps = use.map(c => c.price);
-    return { low: Math.min(...ps), high: Math.max(...ps) };
+    const ps = (candidates || []).map(c => c?.price).filter(Number.isFinite);
+    return ps.length ? { low: Math.min(...ps), high: Math.max(...ps) } : null;
   }
 
   // 'below' | 'inside' | 'above' the band, as `side` ('seller' or 'buyer') sees it: a seller is below on a lower price,
