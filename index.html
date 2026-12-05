@@ -372,10 +372,11 @@ input[type=range]::-moz-range-thumb{width:24px;height:24px;border-radius:50%;bac
     <div class="step"><h2><i>4</i>MY PRICES</h2>
       <label class="price"><span>★ DREAM PRICE</span><output id="goalOut"></output><input type="range" id="goal"></label>
       <label class="price walk"><span>✋ WALK-AWAY LINE</span><output id="floorOut"></output><input type="range" id="floor"></label>
+      <p class="hint">Prices run $10–$1,000 in $10 steps: the range the referee’s mechanism menu is solved for.</p>
     </div>
     <div class="step cform" id="clauseStep"><h2>📜 CLAUSES</h2><div id="clauses"></div>
       <button type="button" class="cta alt" id="addC" style="font-size:16px">+ ADD A CLAUSE</button>
-      <p class="hint">Clauses are fixed before any price talk. Same pick, or one side doesn’t care: that pick stands. Nobody cares: the referee’s default. YES against NO: no deal.</p></div>
+      <p class="hint">Clauses are fixed before any price talk. Same pick, or one side doesn’t care: that pick stands. Nobody cares: the referee’s default. YES against NO: no deal. Up to 2 clauses.</p></div>
     <div class="step cform" id="agentStep"><h2>🔌 YOUR AGENT’S BRAIN</h2><div class="row" style="--n:2" id="agentRow"></div>
       <div id="extForm" hidden><input id="eUrl" maxlength="200" placeholder="https://… or http://localhost:8787" aria-label="Agent endpoint URL" inputmode="url">
         <input id="eName" maxlength="30" placeholder="Display name (optional)" aria-label="Agent display name">
@@ -502,8 +503,8 @@ const LOOT={
   cam:{name:'Camera',base:300,svg:ic('<rect x="5" y="14" width="38" height="26" rx="6" fill="#58d6a0"/><rect x="16" y="8" width="14" height="8" rx="3" fill="#2f9e6c"/><circle cx="24" cy="27" r="9" fill="#fff"/><circle cx="24" cy="27" r="5" fill="#2a2140"/><circle cx="37" cy="20" r="2" fill="#ffc83d"/>')},
   gtr:{name:'Guitar',base:450,svg:ic('<rect x="22" y="3" width="5" height="24" rx="2" fill="#8a5424" transform="rotate(35 24 24)"/><circle cx="17" cy="33" r="11" fill="#f0596f"/><circle cx="24" cy="25" r="7" fill="#f0596f"/><circle cx="19" cy="31" r="3.5" fill="#2a2140"/>')},
   shoe:{name:'Kicks',base:180,svg:ic('<path d="M5 34V20q6 0 8 4l10 4q16 1 20 8v4H7q-2 0-2-6z" fill="#7ec8ff"/><path d="M5 37h38v3H7z" fill="#fff"/><path d="M16 25l4 5M21 27l4 4" stroke="#fff" stroke-width="2" stroke-linecap="round"/>')},
-  bot:{name:'Robot',base:800,svg:ic('<path d="M24 4v6" stroke="#aab3d6" stroke-width="3"/><circle cx="24" cy="4" r="3" fill="#f0596f"/><rect x="11" y="9" width="26" height="18" rx="6" fill="#aab3d6"/><circle cx="19" cy="18" r="3" fill="#2a2140"/><circle cx="29" cy="18" r="3" fill="#2a2140"/><rect x="14" y="29" width="20" height="15" rx="4" fill="#7d5fe0"/><circle cx="24" cy="36" r="3" fill="#ffc83d"/>')},
-  gem:{name:'Gem',base:1500,svg:ic('<path d="M14 8h20l9 12-19 22L5 20z" fill="#7ec8ff"/><path d="M14 8l10 12 10-12M5 20h38M24 20v22" stroke="#fff" stroke-width="2" fill="none" opacity=".8"/>')}};
+  bot:{name:'Robot',base:400,svg:ic('<path d="M24 4v6" stroke="#aab3d6" stroke-width="3"/><circle cx="24" cy="4" r="3" fill="#f0596f"/><rect x="11" y="9" width="26" height="18" rx="6" fill="#aab3d6"/><circle cx="19" cy="18" r="3" fill="#2a2140"/><circle cx="29" cy="18" r="3" fill="#2a2140"/><rect x="14" y="29" width="20" height="15" rx="4" fill="#7d5fe0"/><circle cx="24" cy="36" r="3" fill="#ffc83d"/>')},
+  gem:{name:'Gem',base:480,svg:ic('<path d="M14 8h20l9 12-19 22L5 20z" fill="#7ec8ff"/><path d="M14 8l10 12 10-12M5 20h38M24 20v22" stroke="#fff" stroke-width="2" fill="none" opacity=".8"/>')}};
 LOOT.custom={name:'Your own',base:300,svg:ic('<rect x="6" y="6" width="36" height="36" rx="9" fill="#ffc83d"/><path d="M24 14v20M14 24h20" stroke="#4a2a0e" stroke-width="5" stroke-linecap="round"/>')};
 const ROLE={sell:{name:'SELL IT',svg:ic('<circle cx="24" cy="28" r="14" fill="#ffc83d" stroke="#a86a10" stroke-width="3"/><path d="M24 4v14m-6-6l6-8 6 8" stroke="#58d6a0" stroke-width="5" fill="none" stroke-linecap="round" stroke-linejoin="round"/>')},
   buy:{name:'BUY IT',svg:ic('<path d="M4 8h7l5 22h20l5-14H14" stroke="#7ec8ff" stroke-width="5" fill="none" stroke-linecap="round" stroke-linejoin="round"/><circle cx="19" cy="38" r="4" fill="#ffc83d"/><circle cx="34" cy="38" r="4" fill="#ffc83d"/>')}};
@@ -520,8 +521,11 @@ function tiles(row,key,map,html,big){
 }
 function prices(resetVals){
   const base=LOOT[S.item].base,sell=S.role==='sell';
-  for(const id of ['goal','floor']){const i=$('#'+id);i.min=r10(base*.3);i.max=base*2;i.step=base>=1000?50:10}
-  if(resetVals){S.goal=r10(base*(sell?1.2:.8));S.floor=r10(base*(sell?.85:1.1))}
+  // sliders stay inside the referee's mechanism menu (Solver.DOMAIN: $10–$1,000 in $10 steps)
+  const D=Solver.DOMAIN,P=Solver.clampPrice;
+  for(const id of ['goal','floor']){const i=$('#'+id);i.min=P(base*.3);i.max=P(base*2);i.step=D.step}
+  if(resetVals){S.goal=P(base*(sell?1.2:.8));S.floor=P(base*(sell?.85:1.1))}
+  S.goal=P(S.goal);S.floor=P(S.floor);
   $('#goal').value=S.goal;$('#floor').value=S.floor;$('#goalOut').textContent=cash(S.goal);$('#floorOut').textContent=cash(S.floor);
 }
 const objTiles=()=>tiles('#objRow','obj',OBJ,(k,v)=>`<span style="font-size:28px;line-height:1.2">${v.em}</span>${v.name}<small>${v.sub}</small>`);
@@ -690,7 +694,7 @@ window.ArenaAI={
     const M=Clauses.match(cl,b.picks,otherPicks);matched=matched.filter(m=>!M.left[m.id]);
     const C=Clauses.resolve(cl,sell?b.picks:M.picks,sell?M.picks:b.picks),base={objective:b.obj,clauses:cl,terms:C.terms,left:M.left,otherPicks};
     if(C.conflicts.length||!matched.length)return {...base,protocol:null,clash:C.conflicts[0]||{label:Object.values(M.left)[0]}};
-    const lims=Object.fromEntries(matched.map(m=>[m.id,Math.round(sell?rnd(b.floor*.92,b.goal*1.12):rnd(b.goal*.9,b.floor*1.06))]));
+    const lims=Object.fromEntries(matched.map(m=>[m.id,Solver.clampPrice(sell?rnd(b.floor*.92,b.goal*1.12):rnd(b.goal*.9,b.floor*1.06))]));
     const top=(sell?Math.max:Math.min)(...Object.values(lims)),me=sell?{value:b.goal,floor:b.floor}:{value:b.goal,cap:b.floor};
     const sol=Solver.solve({...(sell?{seller:me,buyer:{value:top,cap:top}}:{seller:{value:top,floor:top},buyer:me}),objective:b.obj});
     return {...base,protocol:sol.protocol,candidates:sol.candidates,spe:sol.spe,benchmark:sol.benchmark,
@@ -830,7 +834,7 @@ async function poll(){
 $('#spList').onclick=e=>{const b=e.target.closest('[data-bid]');if(!b||busy)return;
   const l=SV.space.listings.find(x=>x.id===b.dataset.bid);SV.listing=l;S.role='buy';S.item=l.loot.key;
   S.clauses=l.clauses.map(label=>({label,def:'no'}));S.picks=S.clauses.map(()=>'any');
-  const base=(LOOT[l.loot.key]||LOOT.custom).base;S.goal=r10(base*.8);S.floor=r10(base*1.1);prices();formUI();stage.classList.remove('in-lobby');show('st4')};
+  const base=(LOOT[l.loot.key]||LOOT.custom).base;S.goal=Solver.clampPrice(base*.8);S.floor=Solver.clampPrice(base*1.1);prices();formUI();stage.classList.remove('in-lobby');show('st4')};
 $('#sellBtn').onclick=()=>{SV.listing=null;S.role='sell';S.clauses=Clauses.DEFAULTS.map(c=>({...c}));S.picks=S.clauses.map(()=>'any');prices(true);formUI();stage.classList.remove('in-lobby');show('st2');toStage()};
 $('#demoBtn').onclick=()=>api('demo',{on:true}).then(poll,()=>{});
 $('#cancelBtn').onclick=()=>api('cancel',{}).then(()=>{SV.order=null;show('spaceP');poll()},()=>{});
