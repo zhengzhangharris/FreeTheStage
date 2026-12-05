@@ -13,26 +13,21 @@ test('only letters come out', () => {
   for (const v of Object.values(grade(b, { price: 152 }))) assert.match(v, /^[ABC]$/);
 });
 
-const { estimate, standing } = require('../src/judge.js');
-const Solver = require('../src/solver.js');
+const { deviation, BAND } = require('../src/judge.js');
 
-test('estimate: min to max SPE over every protocol in the table row', () => {
-  const Q = require('../spe/enumerate.js'), c = Q.table()(100, 300), ps = c.map(x => x.price);
-  assert.strictEqual(c.length, 16);
-  assert.deepStrictEqual(estimate(c), { low: Math.min(...ps), high: Math.max(...ps) });
-  assert.deepStrictEqual(estimate(c), estimate(Solver.candidates(100, 300)), 'table and solver agree');
-});
-test('estimate: nothing to estimate without prices', () => {
-  assert.strictEqual(estimate([]), null);
-  assert.strictEqual(estimate([{ mode: 'alternating', rounds: 3 }]), null); // prices hidden before the reveal
-});
-test('standing is from each side’s own point of view', () => {
-  const e = { low: 120, high: 280 };
-  assert.strictEqual(standing(e, 100, 'seller'), 'below');
-  assert.strictEqual(standing(e, 100, 'buyer'), 'above');
-  assert.strictEqual(standing(e, 300, 'seller'), 'above');
-  assert.strictEqual(standing(e, 300, 'buyer'), 'below');
-  assert.strictEqual(standing(e, 120, 'seller'), 'inside');
-  assert.strictEqual(standing(e, 280, 'buyer'), 'inside');
-  assert.strictEqual(standing(e, null, 'buyer'), null);
+test('deviation: share of the deal zone from the chosen SPE, signed for each side', () => {
+  const B = { mid: 200, floor: 100, cap: 300 }; // zone 200: 10% = $20, 25% = $50
+  assert.deepStrictEqual([BAND.normal, BAND.report], [0.10, 0.25]);
+  assert.strictEqual(deviation(B, 200, 'seller').level, 'normal');
+  assert.strictEqual(deviation(B, 180, 'seller').level, 'normal');
+  assert.strictEqual(deviation(B, 170, 'seller').level, 'caution');
+  assert.strictEqual(deviation(B, 150, 'seller').level, 'caution');
+  assert.strictEqual(deviation(B, 140, 'seller').level, 'report');
+  assert.strictEqual(deviation(B, 140, 'buyer').level, 'better', 'a favourable deviation shows no warning');
+  assert.strictEqual(deviation(B, 260, 'buyer').level, 'report');
+  assert.strictEqual(deviation(B, 260, 'seller').level, 'better');
+  assert.ok(Math.abs(deviation(B, 230, 'buyer').d + 0.15) < 1e-9);
+  assert.deepStrictEqual([deviation(B, 170, 'seller').overturn, deviation(B, 190, 'seller').overturn, deviation(B, 100, 'buyer').overturn], [true, false, false]);
+  assert.strictEqual(deviation(B, null, 'buyer'), null);
+  assert.strictEqual(deviation(null, 200, 'buyer'), null);
 });

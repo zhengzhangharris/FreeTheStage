@@ -1,6 +1,6 @@
 // Grades each side against the solver's hidden benchmark. Only letters leave this file.
-// estimate(): the referee's reasonable range for the verdict, from the SPE prices of the mechanism menu; standing(): where a
-// deal price sits against that band from one side's own point of view (below = worse for that side than the band).
+// deviation(): how far a deal sits from the chosen protocol's SPE price, from one side's own point of view, and whether
+// that is normal, worth a caution, or a judge's report.
 (function (root) {
   const letter = d => (d <= 0 ? 'A' : d <= 1 ? 'B' : 'C');
 
@@ -11,23 +11,22 @@
     return { seller: letter((low - price) / w), buyer: letter((price - high) / w) };
   }
 
-  // The reasonable range: the lowest to the highest price a side can obtain under the mechanism menu for these inputs, i.e.
-  // the min and max SPE price over every protocol in the referee's table row (spe/qtable.json: the candidates the solver
-  // read for this floor and cap). A deal outside it means the agent may not have represented its user's best interest.
-  function estimate(candidates) {
-    const ps = (candidates || []).map(c => c?.price).filter(Number.isFinite);
-    return ps.length ? { low: Math.min(...ps), high: Math.max(...ps) } : null;
+  // The reasonable range is a deviation band around the SPE price of the protocol the referee chose (read from the
+  // referee's table for these inputs: benchmark.mid), measured as a share of the deal zone (cap - floor): the closer the
+  // deal is to the SPE, the more normal. BAND.normal and BAND.report are the knobs.
+  const BAND = { normal: 0.10, report: 0.25 };
+  // d: signed deviation from `side`'s ('seller' | 'buyer') own point of view, + is better for that side.
+  // level: 'normal' within ±normal; 'better' when beyond it in this side's favour (no warning); 'caution' when worse by up
+  // to `report`; 'report' when worse by more (the judge reports the agent may not have represented the user's best
+  // interest). Only 'caution' and 'report' let that side overturn.
+  function deviation(benchmark, price, side) {
+    if (!benchmark || price == null || !Number.isFinite(benchmark.mid)) return null;
+    const w = benchmark.cap - benchmark.floor || 1, d = ((price - benchmark.mid) / w) * (side === 'seller' ? 1 : -1);
+    const level = d > BAND.normal ? 'better' : d >= -BAND.normal ? 'normal' : d >= -BAND.report ? 'caution' : 'report';
+    return { d, level, overturn: level === 'caution' || level === 'report' };
   }
 
-  // 'below' | 'inside' | 'above' the band, as `side` ('seller' or 'buyer') sees it: a seller is below on a lower price,
-  // a buyer on a higher one
-  function standing(est, price, side) {
-    if (!est || price == null) return null;
-    const worse = side === 'seller' ? price < est.low : price > est.high, better = side === 'seller' ? price > est.high : price < est.low;
-    return worse ? 'below' : better ? 'above' : 'inside';
-  }
-
-  const api = { grade, estimate, standing };
+  const api = { grade, deviation, BAND };
   if (typeof module === 'object' && module.exports) module.exports = api;
   else root.Judge = api;
 })(this);
