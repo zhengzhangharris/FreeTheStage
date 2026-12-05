@@ -8,14 +8,16 @@ const path = require('node:path');
 const Solver = require('./solver.js');
 const Clauses = require('./clauses.js');
 const ids = require('./agent-ids.js');
+const Q = require('../spe/enumerate.js');
 
 const CHAMPS = { tie: { name: 'Vaulty', style: 'hard' }, nuo: { name: 'Mochi', style: 'soft' }, gu: { name: 'Puffo', style: 'bluff' }, gen: { name: 'Echo', style: 'echo' }, ye: { name: 'Shade', style: 'snipe' } };
-const PRESETS = { cam: { name: 'Camera', base: 300 }, gtr: { name: 'Guitar', base: 450 }, shoe: { name: 'Kicks', base: 180 }, bot: { name: 'Robot', base: 800 }, gem: { name: 'Gem', base: 1500 } };
+const PRESETS = { cam: { name: 'Camera', base: 300 }, gtr: { name: 'Guitar', base: 450 }, shoe: { name: 'Kicks', base: 180 }, bot: { name: 'Robot', base: 400 }, gem: { name: 'Gem', base: 480 } };
 const cut = (s, n) => String(s ?? '').trim().slice(0, n);
-const int = (v, lo = 1, hi = 100000) => { const n = Math.round(Number(v)); if (!Number.isFinite(n) || n < lo || n > hi) throw new Error('bad number'); return n; };
 const r10 = p => Math.round(p / 10) * 10;
+// a sealed price: a number, snapped into the mechanism menu's domain ($10–$1,000 in $10 steps, Solver.DOMAIN)
+const price = v => { if (!Number.isFinite(Number(v))) throw new Error('bad number'); return Solver.clampPrice(v); };
 
-function space({ dir, window = 10000, now = Date.now, rnd = Math.random } = {}) {
+function space({ dir, table = Q.table(), window = 10000, now = Date.now, rnd = Math.random } = {}) {
   const file = dir && path.join(dir, 'users.json');
   const users = new Map(), tokens = new Map(), listings = new Map(), games = new Map();
   let seq = 0, demo = false;
@@ -42,7 +44,7 @@ function space({ dir, window = 10000, now = Date.now, rnd = Math.random } = {}) 
     const img = /^\/uploads\/[0-9a-f]{64}\.jpg$/.test(b.loot?.img || '') ? b.loot.img : null;
     const loot = key === 'custom' ? { key, name: cut(b.loot?.name, 40) || 'Mystery item', desc: cut(b.loot?.desc, 140), details: cut(b.loot?.details, 280), img } : { key, name: PRESETS[key].name, desc: '', details: '', img: null };
     const clauses = (Array.isArray(b.clauses) ? b.clauses : []).slice(0, Clauses.MAX).map(c => ({ label: cut(c?.label, 40) || 'Untitled clause', def: 'no' }));
-    const floor = int(b.floor), goal = int(b.goal);
+    const floor = price(b.floor), goal = Math.max(floor, price(b.goal));
     const l = { id: id('l'), seller: u.id, loot, clauses, scene: cut(b.scene, 8), at: now(), status: 'open', bids: new Map(), timer: null, game: null,
       sealed: { goal, floor, picks: picksOf(b.picks, clauses.length), obj: b.obj === 'seller' ? 'seller' : 'fair', ext: extOf(b.ext) } };
     listings.set(l.id, l);
@@ -55,7 +57,8 @@ function space({ dir, window = 10000, now = Date.now, rnd = Math.random } = {}) 
     if (!l || l.status !== 'open') throw new Error('that listing is gone');
     if (l.seller === u.id) throw new Error('that is your own listing');
     if (orderOf(u)) throw new Error('you already have an order');
-    l.bids.set(u.id, { goal: int(b.goal), cap: int(b.cap), picks: picksOf(b.picks, l.clauses.length), ext: extOf(b.ext), at: now() });
+    const cap = price(b.cap);
+    l.bids.set(u.id, { goal: Math.min(cap, price(b.goal)), cap, picks: picksOf(b.picks, l.clauses.length), ext: extOf(b.ext), at: now() });
     schedule(l);
     return l;
   }
@@ -88,7 +91,7 @@ function space({ dir, window = 10000, now = Date.now, rnd = Math.random } = {}) 
     const C = Clauses.resolve(l.clauses, sealed.picks, M.picks);
     const lims = Object.fromEntries(kept.map(([uid, b]) => [users.get(uid).champ, b.cap]));
     const [, top] = kept.reduce((a, b) => (b[1].cap > a[1].cap ? b : a));
-    const sol = Solver.solve({ seller: { value: sealed.goal, floor: sealed.floor }, buyer: { value: top.goal, cap: top.cap }, objective: sealed.obj });
+    const sol = Solver.solve({ seller: { value: sealed.goal, floor: sealed.floor }, buyer: { value: top.goal, cap: top.cap }, objective: sealed.obj, table });
     const rules = { objective: sealed.obj, protocol: sol.protocol, candidates: sol.candidates, spe: sol.spe, benchmark: sol.benchmark, firstMover: sol.rules.firstMover, mode: sol.rules.mode,
       rounds: sol.rules.rounds, step: Math.max(10, r10(sol.rules.step)), minPrice: sol.rules.minPrice, maxPrice: sol.rules.maxPrice, lims, clauses: l.clauses, terms: C.terms,
       otherPicks: Object.fromEntries(kept.map(([uid, b]) => [users.get(uid).champ, b.picks])) };
@@ -118,7 +121,7 @@ function space({ dir, window = 10000, now = Date.now, rnd = Math.random } = {}) 
   function botsBid(l) {
     const base = (PRESETS[l.loot.key] || { base: 300 }).base;
     const free = [...users.values()].filter(u => u.bot && !orderOf(u) && u.id !== l.seller).sort(() => rnd() - 0.5).slice(0, 1 + Math.floor(rnd() * 3));
-    free.forEach((u, i) => setTimeout(() => { if (l.status === 'open' && !orderOf(u)) { const cap = r10(base * (0.95 + rnd() * 0.35)); l.bids.set(u.id, { goal: r10(cap * 0.8), cap, picks: Clauses.randomPicks(l.clauses.length, rnd), ext: null, at: now() }); schedule(l); } }, 800 + i * 900));
+    free.forEach((u, i) => setTimeout(() => { if (l.status === 'open' && !orderOf(u)) { const cap = Solver.clampPrice(base * (0.95 + rnd() * 0.35)); l.bids.set(u.id, { goal: r10(cap * 0.8), cap, picks: Clauses.randomPicks(l.clauses.length, rnd), ext: null, at: now() }); schedule(l); } }, 800 + i * 900));
   }
 
   // ---- views: the only data that leaves the server ----

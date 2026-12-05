@@ -38,15 +38,15 @@ test('two users: sealed orders stay private, the referee matches them and both s
 
   // Alice sells with distinctive private numbers and picks; Bob sees the listing but none of it
   const sell = { loot: { key: 'custom', name: 'Signed guitar', desc: 'after the show', details: 'scratch', img: null }, clauses: [{ label: 'Shipping included' }, { label: 'Returns allowed' }],
-    goal: 517, floor: 333, picks: ['yes', 'any'], obj: 'fair', ext: { url: 'http://localhost:9/secret-agent', name: 'alice-bot' } };
+    goal: 520, floor: 330, picks: ['yes', 'any'], obj: 'fair', ext: { url: 'http://localhost:9/secret-agent', name: 'alice-bot' } };
   const { json: { listing } } = log('A', await A.call('/api/sell', sell));
   const sp = log('B', await B.call('/api/space')).json;
   assert.strictEqual(sp.counts.sellers, 1);
   assert.deepStrictEqual(sp.listings[0].clauses, ['Shipping included', 'Returns allowed']);
-  log('B', await B.call('/api/bid', { listing, goal: 401, cap: 469, picks: ['any', 'no'] }));
+  log('B', await B.call('/api/bid', { listing, goal: 410, cap: 470, picks: ['any', 'no'] }));
   log('A', await A.call('/api/space')); log('A', await A.call('/api/me'));
   const mineA = (await A.call('/api/me')).json;
-  assert.strictEqual(mineA.order.floor, 333, 'a user does get their own sealed order back');
+  assert.strictEqual(mineA.order.floor, 330, 'a user does get their own sealed order back');
   assert.strictEqual(mineA.bidders, 1);
 
   let me;
@@ -70,8 +70,19 @@ test('two users: sealed orders stay private, the referee matches them and both s
   const bobBefore = JSON.stringify(seen.B.filter(j => !j.done).map(j => scrub(j)));
   for (const secret of ['secret-agent', '"yes","any"']) // the own agent's display name is public (it shows in the move log); its URL is not
     assert.ok(!bobBefore.includes(secret), secret);
-  for (const n of [333, 517]) assert.ok(!new RegExp(`"(goal|floor|cap|value)":${n}\\b`).test(bobBefore), String(n));
+  for (const n of [330, 520]) assert.ok(!new RegExp(`"(goal|floor|cap|value)":${n}\\b`).test(bobBefore), String(n));
   for (const j of seen.B) for (const ev of (j.rounds || []).flat()) if (ev.who === 'gu') assert.ok(!('guard' in ev) && !('asked' in ev), 'no guardrail details of the other side');
   // after the game both see the verdict data
   assert.ok(gB.rules.benchmark && gA.rules.benchmark && gB.result);
+});
+
+test('sealed prices are clamped into the mechanism menu’s domain and clauses stop at 2', () => {
+  const { space } = require('../src/space.js');
+  const S = space({ window: 1e9 }), a = S.login('a', 'gu'), b = S.login('b', 'tie');
+  const l = S.sell(a, { loot: { key: 'cam' }, clauses: [{ label: 'x' }, { label: 'y' }, { label: 'z' }], floor: 1234, goal: 3, picks: [] });
+  assert.deepStrictEqual([l.sealed.floor, l.sealed.goal, l.clauses.length], [1000, 1000, 2]);
+  S.bid(b, { listing: l.id, goal: 999, cap: 444 });
+  assert.deepStrictEqual(l.bids.get(b.id).cap, 440);
+  assert.deepStrictEqual(l.bids.get(b.id).goal, 440);
+  S.cancel(a);
 });
