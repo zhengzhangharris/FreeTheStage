@@ -507,6 +507,7 @@ input[type=range]::-moz-range-thumb{width:24px;height:24px;border-radius:50%;bac
   <section class="deck" id="spaceP" hidden>
     <div class="step"><h2 id="spCount">THE SPACE</h2><p class="hint" id="spSub"></p><div id="spList"></div></div>
     <p class="hint note" id="spNote" hidden></p>
+    <button class="cta" id="buyBtn">🛒 BUY SOMETHING</button>
     <button class="cta" id="sellBtn">📦 SELL SOMETHING</button>
     <button class="cta alt" id="recBtn">📜 MY CONTRACTS</button>
     <button class="cta alt" id="demoBtn">🤖 ADD DEMO CANDIDATES</button>
@@ -740,7 +741,7 @@ function details(){
   const row=c=>`<tr class="${c.chosen?'win':''}"><td>${c.firstMover==='seller'?'Seller':'Buyer'}</td><td>${c.mode==='alternating'?'Alternating':'One-sided'}</td><td>${c.rounds}</td>${open?`<td>${cash(c.price)}</td><td>${cash(c.sellerSurplus)}</td><td>${cash(c.buyerSurplus)}</td>`:''}<td>${c.chosen?'✓':''}</td></tr>`;
   $('#sheet').innerHTML=`<div><h3>🔍 HOW THE REFEREE DECIDED</h3>
     <h4>GOAL</h4><p>${OBJ[r.objective].em} ${OBJ[r.objective].name}. ${why}</p>
-    <h4>CLAUSES (BEFORE PRICE)</h4><p>Each side picks YES, NO or DON’T CARE for every clause, and the referee settles all clauses before any price talk: the same pick, or one pick against DON’T CARE, fixes the clause to that pick; DON’T CARE on both sides takes the clause’s default (NO); YES against NO means no deal unless a party changes its pick.${r.duel?'':' In ARENA, matched agents that clash with your picks leave; where you don’t care, the majority of the remaining agents decides (a tie takes the default) and the agents against it leave.'} The agents negotiate only the price, with the clauses fixed.</p>
+    <h4>CLAUSES (BEFORE PRICE)</h4><p>Each side picks YES, NO or DON’T CARE for every clause, and the referee settles all clauses before any price talk: the same pick, or one pick against DON’T CARE, fixes the clause to that pick; DON’T CARE on both sides takes the clause’s default (NO); where the seller doesn’t care, the buyers’ majority decides (a tie takes the default); where the seller cares, the seller’s pick stands. Everyone who bid is matched. The agents negotiate only the price, with the clauses fixed.</p>
     ${r.terms?.length?`<div class="tw"><table><tr><th>Clause</th><th>Fixed to</th><th>How</th></tr>${r.terms.map(t=>`<tr><td>${h(t.label)}</td><td>${t.value.toUpperCase()}</td><td>${BY[t.by]}</td></tr>`).join('')}</table></div>`:''}
     <h4>TONIGHT’S PROTOCOL</h4><p>${Solver.describe(P)}. In each round the proposing side names a price and the other side can only accept or reject.</p>
     <h4>INPUTS</h4><p>${open?`Seller’s walk-away ${cash(B.floor)}, buyer’s max ${cash(B.cap)} (deal zone ${cash(B.cap-B.floor)}), patience δ = ${Solver.DELTA_BPS/10000} per round. Fair price under tonight’s protocol: <b>${cash(B.mid)}</b>.`:'Both sides’ numbers are sealed until the negotiation ends. Prices appear here after the envelopes are opened.'}</p>
@@ -1039,6 +1040,7 @@ function afterLogin(){
 $('#logoutBtn').onclick=()=>api('logout',{}).then(()=>{SV.user=null;SV.order=SV.game=null;clearTimeout(SV.t);formUI();show('st1')},()=>{});
 $('#recBack').onclick=()=>{show('spaceP');poll()};
 $('#recList').onclick=e=>{const b=e.target.closest('[data-rec]');if(b)record(SV.records[+b.dataset.rec])};
+$('#buyBtn').onclick=async()=>{if(!SV.space?.listings.some(l=>!l.mine))await api('demo',{on:true}).catch(()=>{});await poll();$('#spNote').hidden=false;$('#spNote').textContent='Tap BID on an item above to buy it.';$('#spList').scrollIntoView({behavior:'smooth'})};
 $('#demoBtn').onclick=()=>api('demo',{on:true}).then(poll,()=>{});
 $('#cancelBtn').onclick=()=>api('cancel',{}).then(()=>{SV.order=null;show('spaceP');poll()},()=>{});
 $('#goBtn').onclick=()=>api('go',{}).then(poll,()=>{});
