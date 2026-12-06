@@ -24,7 +24,7 @@ function client() {
 
 test('two users: sealed orders stay private, the referee matches them and both see only their own side', { timeout: 60000 }, async t => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'arena-'));
-  const srv = spawn(process.execPath, ['server.js'], { cwd: path.join(__dirname, '..'), env: { ...process.env, ARENA_ENV: 'none', OPENAI_API_KEY: '', HCS_TOPIC_ID: '', HEDERA_PRIVATE_KEY: '', PORT, ARENA_DATA: dir, MATCH_WINDOW_MS: '300', ROUND_PAUSE_MS: '0' }, stdio: 'ignore' });
+  const srv = spawn(process.execPath, ['server.js'], { cwd: path.join(__dirname, '..'), env: { ...process.env, ARENA_ENV: 'none', ARENA_SAMPLES: '0', OPENAI_API_KEY: '', HCS_TOPIC_ID: '', HEDERA_PRIVATE_KEY: '', PORT, ARENA_DATA: dir, MATCH_WINDOW_MS: '300', ROUND_PAUSE_MS: '0' }, stdio: 'ignore' });
   t.after(() => srv.kill());
   for (let i = 0; i < 50; i++) { try { await fetch(base + '/api/health'); break; } catch { await new Promise(r => setTimeout(r, 100)); } }
 
@@ -37,12 +37,12 @@ test('two users: sealed orders stay private, the referee matches them and both s
   await B.call('/api/login', { handle: 'bob', champ: 'tie' });
 
   // Alice sells with distinctive private numbers and picks; Bob sees the listing but none of it
-  const sell = { loot: { key: 'custom', name: 'Signed guitar', desc: 'after the show', details: 'scratch', img: null }, clauses: [{ label: 'Shipping included' }, { label: 'Returns allowed' }],
+  const sell = { loot: { key: 'custom', name: 'Signed guitar', desc: 'after the show', details: 'scratch', img: null }, clauses: [{ label: 'Money back if cancelled' }, { label: 'No more slices' }],
     goal: 520, floor: 330, picks: ['yes', 'any'], obj: 'fair', ext: { url: 'http://localhost:9/secret-agent', name: 'alice-bot' } };
   const { json: { listing } } = log('A', await A.call('/api/sell', sell));
   const sp = log('B', await B.call('/api/space')).json;
   assert.strictEqual(sp.counts.sellers, 1);
-  assert.deepStrictEqual(sp.listings[0].clauses, ['Shipping included', 'Returns allowed']);
+  assert.deepStrictEqual(sp.listings[0].clauses, ['Money back if cancelled', 'No more slices']);
   log('B', await B.call('/api/bid', { listing, goal: 410, cap: 470, picks: ['any', 'no'] }));
   log('A', await A.call('/api/space')); log('A', await A.call('/api/me'));
   const mineA = (await A.call('/api/me')).json;
@@ -57,7 +57,7 @@ test('two users: sealed orders stay private, the referee matches them and both s
   assert.ok(gB.done);
   assert.deepStrictEqual([gA.role, gB.role, gA.me, gB.me], ['sell', 'buy', 'gu', 'tie']);
   assert.deepStrictEqual(gB.counterparts.map(c => c.handle), ['alice']);
-  assert.deepStrictEqual(gB.rules.terms.map(t => [t.label, t.value]), [['Shipping included', 'yes'], ['Returns allowed', 'no']]);
+  assert.deepStrictEqual(gB.rules.terms.map(t => [t.label, t.value]), [['Money back if cancelled', 'yes'], ['No more slices', 'no']]);
   assert.strictEqual((await (await fetch(base + '/api/game?id=' + me.game)).json()).error, 'log in first');
 
   // each user's contract record: only their own, with their own limit and never the other side's
@@ -68,7 +68,7 @@ test('two users: sealed orders stay private, the referee matches them and both s
   assert.deepStrictEqual([ra.role, rb.role, ra.game, rb.game], ['sell', 'buy', me.game, me.game]);
   assert.deepStrictEqual([ra.counterparts.map(c => c.handle), rb.counterparts.map(c => c.handle)], [['bob'], ['alice']]);
   assert.deepStrictEqual([ra.yourLimit, rb.yourLimit], [330, 470], 'each sees only their own limit');
-  assert.deepStrictEqual(rb.clauses, [{ label: 'Shipping included', value: 'yes' }, { label: 'Returns allowed', value: 'no' }]);
+  assert.deepStrictEqual(rb.clauses, [{ label: 'Money back if cancelled', value: 'yes' }, { label: 'No more slices', value: 'no' }]);
   assert.strictEqual(rb.item.name, 'Signed guitar');
   for (const n of [330, 520]) assert.ok(!JSON.stringify(rB).includes(String(n)) || rB.records[0].fairPrice === n || rB.records[0].price === n, `alice's ${n} not in bob's records`);
   assert.ok(!JSON.stringify(rA).includes('470') || ra.price === 470 || ra.fairPrice === 470, "bob's cap not in alice's records");

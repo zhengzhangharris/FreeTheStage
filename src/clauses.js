@@ -4,7 +4,7 @@
 //   'any' against 'any'                 -> the referee fixes the clause's default
 //   'yes' against 'no'                  -> conflict: no deal possible unless a party changes its pick
 (function () {
-const DEFAULTS = [{ label: 'Shipping included', def: 'no' }, { label: 'Returns allowed', def: 'no' }];
+const DEFAULTS = [{ label: 'Money back if cancelled', def: 'no' }, { label: 'No more slices', def: 'no' }];
 // at most 2 clauses: the referee's mechanism menu (src/solver.js DOMAIN, spe/qtable.json) covers 2
 const MAX = 2, PICKS = ['yes', 'no', 'any'];
 const clash = (a, b) => a !== 'any' && b !== 'any' && a !== b;

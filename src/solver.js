@@ -41,7 +41,9 @@
   }
 
   // table (optional): (floor, cap) -> the same list candidates() returns, e.g. the spe/qtable.json lookup
-  function solve({ seller, buyer, objective = 'fair', table }) {
+  // fixed (optional): a protocol {firstMover, mode, rounds} to use as is (no auctioneer invited: the standard rules)
+  const STANDARD = { firstMover: 'seller', mode: 'alternating', rounds: 4 };
+  function solve({ seller, buyer, objective = 'fair', table, fixed }) {
     const lo = seller.floor, hi = buyer.cap, width = hi - lo;
     const span = [seller.floor, seller.value, buyer.value, buyer.cap];
     const pad = (Math.max(...span) - Math.min(...span)) * 0.25 || 10;
@@ -51,7 +53,7 @@
       step: Math.max(1, Math.round(Math.abs(width || pad) / 8)),
     };
     if (width < 0) return { objective, protocol: null, candidates: [], spe: null, benchmark: null, rules: { ...range, rounds: 0, firstMover: null, mode: null } };
-    const cands = (table && table(lo, hi)) || candidates(lo, hi), pick = choose(cands, objective, width);
+    const cands = (table && table(lo, hi)) || candidates(lo, hi), pick = (fixed && cands.find(c => c.firstMover === fixed.firstMover && c.mode === fixed.mode && c.rounds === fixed.rounds)) || choose(cands, objective, width);
     cands.forEach(c => (c.chosen = c === pick));
     const protocol = { firstMover: pick.firstMover, mode: pick.mode, rounds: pick.rounds, deltaBps: DELTA_BPS };
     const band = width * 0.1;
@@ -64,7 +66,7 @@
   }
 
   const describe = p => p ? `${p.firstMover === 'seller' ? 'Seller' : 'Buyer'} opens · ${p.mode === 'alternating' ? 'Alternating offers' : `${p.firstMover === 'seller' ? 'Seller' : 'Buyer'} keeps proposing`} · ${p.rounds} rounds` : 'No deal possible';
-  const api = { solve, spePrice, candidates, describe, clampPrice, DELTA_BPS, ROUND_OPTIONS, DOMAIN };
+  const api = { solve, spePrice, candidates, describe, clampPrice, STANDARD, DELTA_BPS, ROUND_OPTIONS, DOMAIN };
   if (typeof module === 'object' && module.exports) module.exports = api;
   else root.Solver = api;
 })(this);

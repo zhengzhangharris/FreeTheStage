@@ -19,18 +19,22 @@ const txUrl = id => `https://hashscan.io/testnet/transaction/${String(id).replac
 function refereeService({ payTo, feeHbar = 0.05, facilitator, timeoutMs = 15000 }) {
   const client = typeof facilitator === 'string' ? new HTTPFacilitatorClient({ url: facilitator, timeout: timeoutMs }) : facilitator;
   const rs = new x402ResourceServer(client).register(NETWORK, new ServerScheme());
-  let reqs = null;
-  const requirements = async () => (reqs ??= await rs.initialize().then(() => rs.buildPaymentRequirements({
-    scheme: 'exact', payTo, network: NETWORK, price: { asset: HBAR, amount: tinybars(feeHbar) }, maxTimeoutSeconds: 120,
-  })).catch(err => { reqs = null; throw err; }));
+  let ready = null;
+  const reqs = new Map(); // the requirements for one fee amount (the fee is a share of the deal, so it differs per game)
+  const requirements = async hbar => {
+    await (ready ??= rs.initialize().catch(err => { ready = null; throw err; }));
+    if (!reqs.has(hbar)) reqs.set(hbar, await rs.buildPaymentRequirements({ scheme: 'exact', payTo, network: NETWORK, price: { asset: HBAR, amount: tinybars(hbar) }, maxTimeoutSeconds: 120 }));
+    return reqs.get(hbar);
+  };
 
-  // returns {status, body, headers}; ruling(settlement) builds the paid response
-  async function handle(headers, url, ruling) {
+  // returns {status, body, headers}; hbar: this call's fee (default feeHbar); ruling(settlement) builds the paid response
+  async function handle(headers, url, hbar, ruling) {
+    if (typeof hbar === 'function') [hbar, ruling] = [feeHbar, hbar];
     let accepts;
-    try { accepts = await requirements(); } catch (err) { return { status: 503, body: { error: 'facilitator unavailable: ' + err.message } }; }
+    try { accepts = await requirements(hbar); } catch (err) { return { status: 503, body: { error: 'facilitator unavailable: ' + err.message } }; }
     const sig = headers['payment-signature'];
     if (!sig) {
-      const pr = await rs.createPaymentRequiredResponse(accepts, { url, description: 'Referee ruling: protocol, clauses and committed fair price', mimeType: 'application/json' });
+      const pr = await rs.createPaymentRequiredResponse(accepts, { url, description: 'Auctioneer fee (10% of the deal) for the ruling: protocol, clauses and committed fair price', mimeType: 'application/json' });
       return { status: 402, body: pr, headers: { 'PAYMENT-REQUIRED': encodePaymentRequiredHeader(pr) } };
     }
     try {
