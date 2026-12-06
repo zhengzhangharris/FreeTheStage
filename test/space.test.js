@@ -129,3 +129,19 @@ test('a deal waits for both parties; only a side the deal is off the fair price 
   S.confirm(a, g2.id); S.confirm(b, g2.id);
   assert.strictEqual(g2.confirm.status, 'confirmed');
 });
+
+test('demo matching filters nobody: a low cap, a clashing clause and the same champ all still negotiate', () => {
+  const { space } = require('../src/space.js');
+  const S = space({ window: 1e9 }), a = S.login('a', 'gu'), b = S.login('b', 'gu'), c = S.login('c', 'tie');
+  const l = S.sell(a, { loot: { key: 'cam' }, clauses: [{ label: 'x' }], floor: 500, goal: 600, picks: ['yes'] });
+  S.bid(b, { listing: l.id, goal: 100, cap: 200, picks: ['no'] });
+  S.bid(c, { listing: l.id, goal: 300, cap: 400, picks: ['no'] });
+  const g = S.go(a);
+  assert.deepStrictEqual(g.buyers, [b.id, c.id]);
+  assert.ok(g.rules.protocol, 'a protocol even with no overlap');
+  assert.strictEqual(g.rules.terms[0].value, 'yes', 'the seller’s pick stands');
+  assert.strictEqual(S.viewGame(a, g.id).me, 'gu');
+  const [mb, mc] = [S.viewGame(b, g.id).me, S.viewGame(c, g.id).me];
+  assert.ok(mb !== 'gu' && mc !== 'gu' && mb !== mc, 'clashing champs get stand-ins');
+  S.finish(g);
+});

@@ -118,28 +118,42 @@ function space({ dir, table = Q.table(), window = 10000, now = Date.now, rnd = M
   // the referee matches a listing `window` ms after its first bid (or at once when the seller says go)
   function schedule(l) { if (!l.timer) { l.due = now() + window; l.timer = setTimeout(() => referee(l), window); } }
 
-  // Matching: a buyer qualifies when the sealed ranges overlap (buyer's max >= seller's walk-away) and the clause picks
-  // don't clash (Clauses.match: clashing buyers leave; where the seller doesn't care, the buyers' majority stands). Each
-  // champ appears once per game. One matched buyer is a duel, several make an auction: the same flow.
+  // Matching (demo mode): everyone who bid is matched, nothing is filtered. Clauses: the seller's pick stands; where the
+  // seller doesn't care, the buyers' majority stands (a tie takes the default). Ranges that don't overlap still negotiate
+  // (the guardrails make it a no deal). Each champ appears once per game: a clash gets a stand-in champ (humans keep theirs
+  // first), up to 5 agents. One matched buyer is a duel, several make an auction: the same flow.
+  const champOf = (g, uid) => g?.cast?.[uid] ?? users.get(uid).champ;
+  function cast(uids) {
+    const out = {}, used = new Set(), order = [...uids].sort((a, b) => !!users.get(a).bot - !!users.get(b).bot);
+    for (const uid of order) {
+      const c = [users.get(uid).champ, ...Object.keys(CHAMPS)].find(c => !used.has(c));
+      if (c) { out[uid] = c; used.add(c); }
+    }
+    return out;
+  }
   function referee(l) {
     clearTimeout(l.timer); l.timer = null;
     if (l.status !== 'open') return null;
-    const s = users.get(l.seller), sealed = l.sealed, champs = new Set([s.champ]);
-    const cands = [...l.bids].filter(([uid, b]) => b.cap >= sealed.floor && !champs.has(users.get(uid).champ) && champs.add(users.get(uid).champ));
-    const M = Clauses.match(l.clauses, sealed.picks, Object.fromEntries(cands.map(([uid, b]) => [uid, b.picks])));
-    const kept = cands.filter(([uid]) => !M.left[uid]);
-    for (const uid of l.bids.keys()) if (!kept.some(([k]) => k === uid)) { l.bids.delete(uid); note(uid, `No match on “${l.loot.name}”: the referee could not pair your sealed order with the seller’s. Try another listing or change your order.`); }
+    const sealed = l.sealed, C0 = cast([l.seller, ...l.bids.keys()]);
+    const kept = [...l.bids].filter(([uid]) => C0[uid]), ch = uid => C0[uid];
+    for (const uid of l.bids.keys()) if (!C0[uid]) { l.bids.delete(uid); note(uid, `“${l.loot.name}” was full (5 agents max). Try another listing.`); }
     if (!kept.length) return null;
-    const C = Clauses.resolve(l.clauses, sealed.picks, M.picks);
-    const lims = Object.fromEntries(kept.map(([uid, b]) => [users.get(uid).champ, b.cap]));
+    const side = l.clauses.map((c, i) => {
+      if ((sealed.picks[i] || 'any') !== 'any') return 'any';
+      const n = v => kept.filter(([, b]) => b.picks[i] === v).length, y = n('yes'), no = n('no');
+      return !y && !no ? 'any' : y > no ? 'yes' : no > y ? 'no' : c.def || 'no';
+    });
+    const C = Clauses.resolve(l.clauses, sealed.picks, side);
+    const lims = Object.fromEntries(kept.map(([uid, b]) => [ch(uid), b.cap]));
     const [, top] = kept.reduce((a, b) => (b[1].cap > a[1].cap ? b : a));
-    const sol = Solver.solve({ seller: { value: sealed.goal, floor: sealed.floor }, buyer: { value: top.goal, cap: top.cap }, objective: sealed.obj, table });
+    const sol = Solver.solve({ seller: { value: sealed.goal, floor: sealed.floor }, buyer: { value: top.goal, cap: Math.max(top.cap, sealed.floor) }, objective: sealed.obj, table });
     const rules = { objective: sealed.obj, protocol: sol.protocol, candidates: sol.candidates, spe: sol.spe, benchmark: sol.benchmark, firstMover: sol.rules.firstMover, mode: sol.rules.mode,
       rounds: sol.rules.rounds, step: Math.max(10, r10(sol.rules.step)), minPrice: sol.rules.minPrice, maxPrice: sol.rules.maxPrice, lims, clauses: l.clauses, terms: C.terms,
-      otherPicks: Object.fromEntries(kept.map(([uid, b]) => [users.get(uid).champ, b.picks])) };
-    const g = { id: id('g'), listing: l.id, seller: s.id, buyers: kept.map(([uid]) => uid), rules, rounds: [], done: false, end: null, chainKey: null, result: null,
-      brief: { role: 'sell', goal: sealed.goal, floor: sealed.floor, obj: sealed.obj, loot: l.loot, own: sealed.ext, scene: l.scene, kind: l.kind }, me: s.champ, rivals: kept.map(([uid]) => users.get(uid).champ),
-      agents: Object.fromEntries([[s.champ, { ...CHAMPS[s.champ], ext: sealed.ext }], ...kept.map(([uid, b]) => [users.get(uid).champ, { ...CHAMPS[users.get(uid).champ], goal: b.goal, ext: b.ext }])]) };
+      otherPicks: Object.fromEntries(kept.map(([uid, b]) => [ch(uid), b.picks])) };
+    const sc = ch(l.seller);
+    const g = { id: id('g'), listing: l.id, seller: l.seller, buyers: kept.map(([uid]) => uid), rules, rounds: [], done: false, end: null, chainKey: null, result: null,
+      brief: { role: 'sell', goal: sealed.goal, floor: sealed.floor, obj: sealed.obj, loot: l.loot, own: sealed.ext, scene: l.scene, kind: l.kind }, me: sc, rivals: kept.map(([uid]) => ch(uid)), cast: C0,
+      agents: Object.fromEntries([[sc, { ...CHAMPS[sc], ext: sealed.ext }], ...kept.map(([uid, b]) => [ch(uid), { ...CHAMPS[ch(uid)], goal: b.goal, ext: b.ext }])]) };
     g.at = now(); g.bidsAt = Object.fromEntries(kept.map(([uid, b]) => [uid, { cap: b.cap }]));
     l.status = 'playing'; l.game = g.id; games.set(g.id, g);
     onMatch(g);
@@ -150,7 +164,7 @@ function space({ dir, table = Q.table(), window = 10000, now = Date.now, rnd = M
   // instead (Judge.deviation): the
   // deal is void and the same sealed orders go back to the referee for a new negotiation.
   function awaitConfirm(g) {
-    const buyer = g.result?.winner && g.buyers.find(uid => users.get(uid).champ === g.result.winner), need = [g.seller, buyer].filter(Boolean);
+    const buyer = g.result?.winner && g.buyers.find(uid => champOf(g, uid) === g.result.winner), need = [g.seller, buyer].filter(Boolean);
     const got = need.filter(uid => users.get(uid).bot);
     return (g.confirm = { need, got, status: got.length === need.length ? 'confirmed' : 'waiting', by: null, next: null });
   }
@@ -179,21 +193,21 @@ function space({ dir, table = Q.table(), window = 10000, now = Date.now, rnd = M
   }
   const expire = g => { if (g.confirm?.status === 'waiting') g.confirm.status = 'expired'; return g; };
   const go = u => { const l = orderOf(u); if (l && l.seller === u.id && l.bids.size) return referee(l); return null; };
-  const finish = g => { g.done = true; listings.get(g.listing).status = 'closed'; };
+  const finish = g => { g.done = true; listings.get(g.listing).status = 'closed'; if (users.get(g.seller).bot) setTimeout(restock, 3000).unref?.(); };
 
   // A contract record as one participant keeps it: the item, price, counterpart, clauses, venue, the verdict against the
   // fair (SPE) price from their own side, the status and the on-chain proof. Their own limit is theirs to see; the other
   // side's limit never goes in. proof = { deal, contract, settle, terms, nft } (links), from the server.
   function recordFor(g, uid, proof) {
     const sell = g.seller === uid, u = users.get(uid), res = g.result || {}, c = g.confirm;
-    const winner = res.winner ? g.buyers.find(b => users.get(b).champ === res.winner) : null;
+    const winner = res.winner ? g.buyers.find(b => champOf(g, b) === res.winner) : null;
     const lost = !sell && res.deal && winner !== uid;
     const other = sell ? (winner ? [winner] : g.buyers) : [g.seller];
     const status = !g.done ? 'playing' : lost ? 'lost' : !res.deal ? 'no deal' : !c ? 'confirmed' : c.status === 'expired' ? 'void' : c.status;
     const dev = res.deal && !lost ? Judge.deviation(g.rules.benchmark, res.price, sell ? 'seller' : 'buyer') : null;
     const own = sell ? g.brief : null, bid = !sell ? g.bidsAt?.[uid] : null;
-    return { game: g.id, at: g.at || now(), role: sell ? 'sell' : 'buy', champ: u.champ, item: { name: g.brief.loot.name, key: g.brief.loot.key, img: g.brief.loot.img || null },
-      venue: g.brief.scene || null, counterparts: other.map(pub).map(({ handle, champ, bot }) => ({ handle, champ, bot })),
+    return { game: g.id, at: g.at || now(), role: sell ? 'sell' : 'buy', champ: champOf(g, uid), item: { name: g.brief.loot.name, key: g.brief.loot.key, img: g.brief.loot.img || null },
+      venue: g.brief.scene || null, counterparts: other.map(x => pub(x, g)).map(({ handle, champ, bot }) => ({ handle, champ, bot })),
       price: res.deal ? res.price : null, status, by: c?.by ? (c.by === uid ? 'you' : 'other') : null, next: c?.next ?? null,
       clauses: (g.rules.terms || []).map(t => ({ label: t.label, value: t.value })), protocol: { firstMover: g.rules.firstMover, mode: g.rules.mode, rounds: g.rules.rounds },
       fairPrice: g.done ? g.rules.benchmark?.mid ?? null : null, verdict: dev && { level: dev.level, pct: Math.round(Math.abs(dev.d) * 100) },
@@ -218,12 +232,17 @@ function space({ dir, table = Q.table(), window = 10000, now = Date.now, rnd = M
     demo = !!on;
     if (!demo) return;
     for (const [handle, champ] of BOTS) if (![...users.values()].some(u => u.bot && u.handle === handle)) { const u = login(handle, champ); u.bot = true; logout(u.token); delete u.token; }
+    restock();
+    for (const l of listings.values()) if (l.status === 'open' && !users.get(l.seller).bot) botsBid(l);
+  }
+  // the demo sellers keep a guitar and a robot listed: a sold one comes back
+  function restock() {
+    if (!demo) return;
     const bots = [...users.values()].filter(u => u.bot);
-    for (const [k, b] of [['gtr', bots[0]], ['bot', bots[1]]]) if (!orderOf(b)) {
+    for (const [k, b] of [['gtr', bots[0]], ['bot', bots[1]]]) if (b && !orderOf(b)) {
       const base = PRESETS[k].base, f = r10(base * (0.8 + rnd() * 0.15));
       sell(b, { loot: { key: k }, clauses: Clauses.DEFAULTS, floor: f, goal: r10(f * 1.3), picks: Clauses.randomPicks(2, rnd), obj: 'fair' });
     }
-    for (const l of listings.values()) if (l.status === 'open' && !users.get(l.seller).bot) botsBid(l);
   }
   function botsBid(l) {
     const base = (PRESETS[l.loot.key] || { base: 300 }).base;
@@ -232,7 +251,7 @@ function space({ dir, table = Q.table(), window = 10000, now = Date.now, rnd = M
   }
 
   // ---- views: the only data that leaves the server ----
-  const pub = uid => { const u = users.get(uid); return { handle: u.handle, champ: u.champ, bot: !!u.bot, uaid: ids[u.champ]?.uaid ?? null }; };
+  const pub = (uid, g) => { const u = users.get(uid), c = champOf(g, uid); return { handle: u.handle, champ: c, bot: !!u.bot, uaid: ids[c]?.uaid ?? null }; };
   function viewSpace(u) {
     const open = [...listings.values()].filter(l => l.status === 'open');
     const sellers = open.length, buyers = open.reduce((n, l) => n + l.bids.size, 0);
@@ -252,7 +271,7 @@ function space({ dir, table = Q.table(), window = 10000, now = Date.now, rnd = M
   function viewGame(u, gid) {
     const g = games.get(gid);
     if (!g || (g.seller !== u.id && !g.buyers.includes(u.id))) return null;
-    const sell = g.seller === u.id, me = u.champ, seller = users.get(g.seller).champ, R = g.rules;
+    const sell = g.seller === u.id, me = champOf(g, u.id), seller = champOf(g, g.seller), R = g.rules;
     const hide = e => (e.who === me ? e : (({ guard, asked, blocked, ...rest }) => rest)(e));
     const mine = ev => ev.flatMap(e => {
       if (sell) return [hide(e)];
@@ -264,7 +283,7 @@ function space({ dir, table = Q.table(), window = 10000, now = Date.now, rnd = M
       clauses: R.clauses, terms: R.terms, left: {}, otherPicks: open ? R.otherPicks : {},
       candidates: R.candidates.map(c => (open ? c : { firstMover: c.firstMover, mode: c.mode, rounds: c.rounds, chosen: c.chosen })),
       ...(open && { benchmark: R.benchmark, spe: R.spe }) };
-    const counterparts = (sell ? g.buyers : [g.seller]).map(pub);
+    const counterparts = (sell ? g.buyers : [g.seller]).map(x => pub(x, g));
     if (open) (g.seen ??= new Set()).add(u.id);
     const c = g.confirm, confirm = c && { status: c.status, party: c.need.includes(u.id), mine: c.got.includes(u.id), by: c.by ? (c.by === u.id ? 'you' : 'other') : null, next: c.next,
       level: c.need.includes(u.id) ? devOf(g, u.id)?.level ?? null : null };
