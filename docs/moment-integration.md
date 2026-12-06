@@ -110,6 +110,12 @@ Also confirm with Moment: the field names in sections 3 and 4 (they follow the p
 - Dev MCP resource (its protected-resource metadata points at the dev issuer): `https://moment-mcp-isolated-development-5c9c.up.railway.app/mcp`.
 - Not there yet (404): the contract index, the dispatch call and the `me/external-contracts` list. Until they are, only login can be tested against the real Moment; the rest runs against the mock.
 
+### Moment production (checked Dec 6, 2026)
+
+- Issuer `https://backend-production-727b.up.railway.app/api/v1/oauth2/mcp` (also served by `moment-app.metana.ai`); same shape as dev: public client, PKCE, EdDSA, `iss` parameter, open dynamic registration. Consent happens on `moment-app.metana.ai`.
+- MCP resource: `https://moment-app-mcp.credex.party/mcp`.
+- The deployed Arena (`https://freethestage.credex.party`) uses a production client registered with `scripts/register-moment-client.js`. The contract index and dispatch calls are not on production yet either.
+
 ## 7. Deploying to https://freethestage.credex.party
 
 - Run `npm start` (Node 22+) on a host with HTTPS and a persistent volume. With the volume mounted at `/data`, set `ARENA_DATA=/data/arena` (users, sessions, records, contracts, events) and `ARENA_UPLOADS=/data/uploads` (loot photos).
