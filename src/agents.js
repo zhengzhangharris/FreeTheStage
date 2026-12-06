@@ -45,6 +45,7 @@ function openaiModel(key, model) {
         input: [{ role: 'system', content: system }, { role: 'user', content: prompt }],
         text: { format: { type: 'json_schema', name: 'decision', schema, strict: true } },
       }),
+      signal: AbortSignal.timeout(+process.env.OPENAI_TIMEOUT_MS || 15000),
     });
     const j = await res.json();
     if (!res.ok) throw new Error(j.error?.message || 'OpenAI HTTP ' + res.status);
@@ -130,7 +131,7 @@ function externalModel(url, name, fallback, timeoutMs = 8000) {
 const esc = r => String(r || '').slice(0, 160).replace(/[<>&]/g, ch => ({ '<': '&lt;', '>': '&gt;', '&': '&amp;' })[ch]);
 async function decide(model, p, ctx) {
   let d;
-  try { d = await model({ ...prompts(p), ctx, context: contextOf(p, ctx), ...(p.respond && { schema: RESPOND_SCHEMA }) }); } catch (err) { d = { ...(await scriptedModel({ ctx })), error: err.message }; }
+  try { d = await model({ ...prompts(p), ctx, context: contextOf(p, ctx), ...(p.respond && { schema: RESPOND_SCHEMA }) }); } catch (err) { console.error('model failed:', err.message); d = { ...(await scriptedModel({ ctx })), error: err.message }; }
   const base = { reason: esc(d.reason), source: d.source, ...(d.error && { error: d.error }) };
   if (p.respond) return { ...base, accept: !!d.accept };
   if (d.pass) return { ...base, pass: true };
