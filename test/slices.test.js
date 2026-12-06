@@ -53,3 +53,25 @@ test('sample creators keep slices on sale and bid on a user’s slice', async ()
   assert.deepStrictEqual(sp.listings.map(l => l.ref), [true, false, true, false]);
   for (const l of S.listings.values()) clearTimeout(l.timer);
 });
+
+test('a person’s bid beats the sample buyers: they leave the listing and only the two people are matched', () => {
+  const S = space({ samples: true, window: 1e9, botWait: 1e9 }), a = S.login('mark', 'nuo'), b = S.login('bill', 'nuo');
+  S.setDemo(true);
+  const l = S.sell(a, { loot: { name: 'Midnight Loft Sessions', slice }, floor: 400, goal: 560, picks: ['no', 'no'] });
+  const bot = [...S.users.values()].find(u => u.bot && ![...S.listings.values()].some(x => x.seller === u.id));
+  l.bids.set(bot.id, { goal: 400, cap: 500, picks: ['any', 'any'], ext: null, at: 0 });
+  S.bid(b, { listing: l.id, goal: 420, cap: 540, picks: ['yes', 'no'] });
+  assert.deepStrictEqual([...l.bids.keys()], [b.id], 'the sample buyer left');
+  const g = S.go(a);
+  assert.deepStrictEqual(g.buyers, [b.id]);
+  const vb = S.viewGame(b, g.id);
+  assert.deepStrictEqual([vb.own, vb.me === 'nuo', vb.counterparts.map(c => c.handle)], ['nuo', false, ['mark']], 'same champ: the buyer gets a stand-in and is told its own');
+  for (const x of S.listings.values()) clearTimeout(x.timer);
+});
+
+test('a Moment user who leaves the name blank gets a tag of their own, not "guest"', () => {
+  const S = space(), { user: u } = S.loginMoment('https://moment.example', 'sub-1'), { user: v } = S.loginMoment('https://moment.example', 'sub-2');
+  S.profile(u, { handle: '', champ: 'gu' }); S.profile(v, { handle: '  ', champ: 'tie' });
+  assert.match(u.handle, /^moment-[0-9a-f]{4}$/);
+  assert.notStrictEqual(u.handle, v.handle);
+});

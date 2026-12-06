@@ -31,7 +31,7 @@ const r10 = p => Math.round(p / 10) * 10;
 // a sealed price: a number, snapped into the mechanism menu's domain ($10–$1,000 in $10 steps, Solver.DOMAIN)
 const price = v => { if (!Number.isFinite(Number(v))) throw new Error('bad number'); return Solver.clampPrice(v); };
 
-function space({ dir, table = Q.table(), window = 10000, now = Date.now, rnd = Math.random, samples = false } = {}) {
+function space({ dir, table = Q.table(), window = 10000, now = Date.now, rnd = Math.random, samples = false, botWait = 20000 } = {}) {
   const file = dir && path.join(dir, 'users.json');
   const users = new Map(), listings = new Map(), games = new Map();
   let seq = 0, demo = false;
@@ -74,7 +74,7 @@ function space({ dir, table = Q.table(), window = 10000, now = Date.now, rnd = M
   }
   function profile(u, b) {
     if (b.champ != null) { if (!CHAMPS[b.champ]) throw new Error('pick a champ'); if (orderOf(u)) throw new Error('finish your order first'); u.champ = b.champ; }
-    if (b.handle != null) u.handle = cleanHandle(b.handle) || u.handle || 'guest';
+    if (b.handle != null) u.handle = cleanHandle(b.handle) || u.handle || (u.iss ? null : 'guest');
     if (!u.handle) u.handle = 'moment-' + crypto.createHash('sha256').update(u.sub || u.id).digest('hex').slice(0, 4);
     save();
     return u;
@@ -111,6 +111,7 @@ function space({ dir, table = Q.table(), window = 10000, now = Date.now, rnd = M
     needChamp(u);
     if (orderOf(u)) throw new Error('you already have an order');
     const cap = price(b.cap);
+    if (!u.bot) { for (const uid of [...l.bids.keys()]) if (users.get(uid).bot) l.bids.delete(uid); clearTimeout(l.timer); l.timer = null; }
     l.bids.set(u.id, { goal: Math.min(cap, price(b.goal)), cap, picks: picksOf(b.picks, l.clauses.length), ext: extOf(b.ext), at: now() });
     schedule(l);
     return l;
@@ -263,9 +264,13 @@ function space({ dir, table = Q.table(), window = 10000, now = Date.now, rnd = M
     });
   }
   function botsBid(l) {
-    const base = l.loot.slice?.payout || 300;
-    const free = [...users.values()].filter(u => u.bot && !orderOf(u) && u.id !== l.seller).sort(() => rnd() - 0.5).slice(0, 1 + Math.floor(rnd() * 3));
-    free.forEach((u, i) => setTimeout(() => { if (l.status === 'open' && !orderOf(u)) { const cap = Solver.clampPrice(base * (0.8 + rnd() * 0.25)); l.bids.set(u.id, { goal: r10(cap * 0.8), cap, picks: Clauses.randomPicks(l.clauses.length, rnd), ext: null, at: now() }); schedule(l); } }, 800 + i * 900));
+    const base = l.loot.slice?.payout || 300, people = () => [...l.bids.keys()].some(uid => !users.get(uid).bot);
+    const go = () => {
+      if (l.status !== 'open' || people()) return;
+      const free = [...users.values()].filter(u => u.bot && !orderOf(u) && u.id !== l.seller).sort(() => rnd() - 0.5).slice(0, 1 + Math.floor(rnd() * 2));
+      free.forEach((u, k) => setTimeout(() => { if (l.status === 'open' && !orderOf(u) && !people()) { const cap = Solver.clampPrice(base * (0.8 + rnd() * 0.25)); l.bids.set(u.id, { goal: r10(cap * 0.8), cap, picks: Clauses.randomPicks(l.clauses.length, rnd), ext: null, at: now() }); schedule(l); } }, 800 + k * 900).unref?.());
+    };
+    setTimeout(go, botWait).unref?.();
   }
 
   // ---- views: the only data that leaves the server ----
@@ -305,7 +310,7 @@ function space({ dir, table = Q.table(), window = 10000, now = Date.now, rnd = M
     if (open) (g.seen ??= new Set()).add(u.id);
     const c = g.confirm, confirm = c && { status: c.status, party: c.need.includes(u.id), mine: c.got.includes(u.id), by: c.by ? (c.by === u.id ? 'you' : 'other') : null, next: c.next,
       level: c.need.includes(u.id) ? devOf(g, u.id)?.level ?? null : null };
-    return { id: g.id, role: sell ? 'sell' : 'buy', me, counterparts, confirm, loot: g.brief.loot, scene: g.brief.scene, rules, rounds: g.rounds.map(mine), done: g.done, result: g.result, chainKey: g.chainKey,
+    return { id: g.id, role: sell ? 'sell' : 'buy', me, own: u.champ, counterparts, confirm, loot: g.brief.loot, scene: g.brief.scene, rules, rounds: g.rounds.map(mine), done: g.done, result: g.result, chainKey: g.chainKey,
       fees: g.fees || [], income: income() };
   }
 

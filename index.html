@@ -439,6 +439,7 @@ input[type=range]::-moz-range-thumb{width:24px;height:24px;border-radius:50%;bac
 .adv summary{cursor:pointer;font:400 13px var(--display);color:var(--dim);list-style:none;text-align:center}.adv[open] summary{margin-bottom:8px}.adv>div{display:flex;flex-direction:column;gap:8px}
 .ssum{display:flex;align-items:center;gap:10px}.ssum svg,.ssum img{width:64px;height:64px;flex:none;border-radius:10px;object-fit:cover}.ssum b{display:block;font:400 19px/1.1 var(--display)}.ssum small{font:500 13px var(--body);color:var(--dim)}
 .lcard small{display:flex;align-items:center;flex-wrap:wrap;gap:0 2px}.badge{font:600 10px var(--body);background:#7d5fe055;color:#d9ccff;padding:2px 7px;border-radius:7px;margin-left:6px;letter-spacing:.04em}
+.who{margin-left:auto;font:500 13px var(--body);color:var(--dim);letter-spacing:0}.pp{font:600 11px var(--body);letter-spacing:.06em;color:#a8703a}
 .nav2{display:grid;grid-template-columns:1fr 56px;gap:10px}
 .money{width:100%;display:flex;flex-direction:column;gap:2px}.money div{display:flex;justify-content:space-between;align-items:baseline;font:500 14px var(--body);padding:2px 4px}
 .money b{font:400 16px var(--display)}.money .tt{border-top:2px dashed #c98a2a;padding-top:6px;margin-top:2px}.money .tt b{font-size:20px}
@@ -539,7 +540,7 @@ input[type=range]::-moz-range-thumb{width:24px;height:24px;border-radius:50%;bac
     <button class="cta alt" id="cancelBtn">CANCEL MY ORDER</button>
   </section>
   <section class="deck" id="rulesP" hidden>
-    <div class="step match"><h3 id="mStat"></h3><div class="row" style="--n:4" id="mList"></div></div>
+    <div class="step match"><h3 id="mStat"></h3><p class="hint note" id="standNote" hidden></p><div class="row" style="--n:4" id="mList"></div></div>
     <div class="rcard" id="rules" hidden></div>
     <button class="cta go" id="start" hidden>▶ WATCH THE BARGAIN</button>
     <button class="cta alt" id="back" hidden>CHANGE MY ORDER</button>
@@ -885,7 +886,7 @@ async function stepUp(r,txt){
 $('#spd').onclick=()=>{speed=speed===1?2.2:1;$('#spd').textContent=speed===1?'SPEED ×1':'SPEED ×2'};
 $('#back').onclick=()=>{if(!busy){clearStage();show('st4')}};
 $('#restart').onclick=()=>$('#again').click();
-$('#again').onclick=()=>{clearStage();stage.classList.remove('no-ref');stage.classList.add('in-lobby');lobby();if(SV.user){SV.listing=SV.order=SV.game=null;return enterSpace()}show('st1')};
+$('#again').onclick=()=>{$('#standNote').hidden=true;clearStage();stage.classList.remove('no-ref');stage.classList.add('in-lobby');lobby();if(SV.user){SV.listing=SV.order=SV.game=null;return enterSpace()}show('st1')};
 $('#seeC').onclick=()=>{$('#veil').innerHTML=contract;$('#veil').hidden=false;renderChain();renderBox();fees();$('#closeC').onclick=()=>{tip(null);$('#veil').hidden=true}};
 
 // toss the order to the referee, then let the exchange find rivals
@@ -947,26 +948,28 @@ $('#enter').onclick=async()=>{
   if(busy)return;if(!srv.ok){S.role='sell';formUI();stage.classList.remove('in-lobby');show('st4');return}
   try{
     if(!SV.user){if(!(srv.login||{dev:true}).dev)return $('#momentBtn').click();SV.user=(await api('login',{handle:$('#handle').value,champ:S.me})).user}
-    else if(!SV.user.champ)SV.user=(await api('profile',{handle:$('#handle').value,champ:S.me})).user;
+    else if(!SV.user.champ){if(!$('#handle').value.trim()){$('#loginErr').hidden=false;$('#loginErr').textContent='Type the name the other side will see.';return $('#handle').focus()}
+      SV.user=(await api('profile',{handle:$('#handle').value,champ:S.me})).user}
   }catch(err){return alert(err)}
   enterSpace();
 };
 function enterSpace(){
   SV.listing=null;S.me=SV.user.champ;seat();lobby();stage.classList.add('in-lobby');formUI();show(SV.order?'waitP':'spaceP');poll();
 }
-const card=(l,btn)=>`<div class="lcard${l.mine?' mine':''}">${art(l.loot)}<div><b>${h(l.loot.name)}</b><small>${h(sliceSub(l.loot))}${q(sliceTip(l.loot)+` Seller: @${l.seller.handle.replace(/^@/,'')}${l.seller.bot?' (sample creator)':''}.`)}${l.ref?'<span class="badge">🦉 AUCTIONEER</span>':''}</small></div>${btn}</div>`;
+const at=n=>'@'+String(n||'guest').replace(/^@/,'');
+const card=(l,btn)=>`<div class="lcard${l.mine?' mine':''}">${art(l.loot)}<div><b>${h(l.loot.name)}</b><small>${h(at(l.seller.handle))} · ${h(sliceSub(l.loot))}${q(sliceTip(l.loot)+(l.seller.bot?' A sample creator.':''))}${l.ref?'<span class="badge">🦉 AUCTIONEER</span>':''}</small></div>${btn}</div>`;
 async function poll(){
   clearTimeout(SV.t);if(!SV.user||($('#spaceP').hidden&&$('#waitP').hidden))return;
   try{
     const [sp,me]=await Promise.all([api('space'),api('me')]),c=sp.counts;SV.space=sp;SV.order=me.order;if(me.order)SV.last=me.order;
     const n=sp.listings.length,html=sp.listings.map(l=>card(l,l.mine?'<span class="chip">YOURS</span>':me.order?'':`<button class="cta" data-bid="${l.id}">BID</button>`)).join('')||'<p class="hint">Nothing on sale yet. Tap ＋ SELL.</p>';
-    $('#spCount').textContent=`ON SALE · ${n}`;$('#wCount').textContent=`${n} on sale · ${c.online} logged in`;
+    $('#spCount').innerHTML=`ON SALE · ${n}<span class="who">${h(at(me.user.handle))}</span>`;$('#wCount').textContent=`${n} on sale · ${c.online} logged in`;
     if(poll.html!==html){poll.html=html;tip(null);$('#spList').innerHTML=html}
     $('#spNote').hidden=!(me.note||SV.lost);$('#spNote').textContent=me.note||SV.lost||'';
     if(me.order){
       const o=me.order,sellr=o.role==='sell';
       $('#wTitle').textContent=sellr?'ON SALE ✓':'BID IN ✓';
-      $('#wTxt').innerHTML=sellr?(me.bidders?`<b>${me.bidders} bid${me.bidders===1?'':'s'}</b> on ${h(o.loot.name)}.${me.due?` Bargaining starts in ${Math.max(0,Math.ceil((me.due-Date.now())/1000))} s.`:''}`:`${h(o.loot.name)} is on sale. Waiting for a bid…`)
+      $('#wTxt').innerHTML=sellr?(me.bidders?`<b>${me.bidders} bid${me.bidders===1?'':'s'}</b> on ${h(o.loot.name)}.${me.due?` Bargaining starts in ${Math.max(0,Math.ceil((me.due-Date.now())/1000))} s.`:''}`:`${h(o.loot.name)} is on sale. Waiting for a bid… If nobody bids soon, a sample buyer steps in.`)
         :`Your agent is about to bargain for <b>${h(o.loot.name)}</b>.`;
       $('#goBtn').hidden=!(sellr&&me.bidders);
       if(!$('#spaceP').hidden)show('waitP');
@@ -1064,6 +1067,7 @@ async function enterGame(id){
   const o=SV.order||SV.last||{};SV.game=g;S.me=g.me;if(g.scene)stage.className=stage.className.replace(/sc-\w+/,'sc-'+g.scene);
   brief={live:true,role:g.role,me:g.me,goal:o.goal,floor:g.role==='sell'?o.floor:o.cap,loot:g.loot,obj:g.rules.objective,ref:g.rules.referee!==false,picks:o.picks,clauses:g.rules.clauses};
   busy=false;stage.classList.remove('in-lobby');
+  const st=g.own&&g.own!==g.me;$('#standNote').hidden=!st;if(st)$('#standNote').textContent=`${CHARS[g.own].name} is already in this game, so your agent appears as ${CHARS[g.me].name} this time.`;
   await present(async()=>g.counterparts.map(c=>({id:c.champ,owner:'@'+c.handle.replace(/^@/,'')})),async()=>g.rules);
 }
 
@@ -1076,7 +1080,7 @@ async function enterGame(id){
 const VENUE={concert:{em:'🎤',c:'#7d5fe0'},garden:{em:'🌿',c:'#2f9e6c'},gallery:{em:'🖼️',c:'#4a2a0e'},auction:{em:'🔨',c:'#a8431e'}};
 const STAMP={normal:['FAIR ✓','ok'],better:['BETTER THAN FAIR ★','wow'],caution:['CAUTION','warn'],report:['JUDGE’S REPORT','bad']};
 let lotNo=Math.random()*90+10|0;
-function verdict({deal,price,sell,loot,me,grades,sign}){
+function verdict({deal,price,sell,loot,me,grades,sign,other}){
   const V=rules.benchmark,side=sell?'seller':'buyer',D=Judge.deviation(V,price,side),st=D?.level,SPE=V.mid;
   const sc=(stage.className.match(/\bsc-(\w+)/)||[])[1],ven=VENUE[sc]||VENUE.auction,no=brief.live?SV.game.id.replace(/\D/g,''):++lotNo;
   const M=Judge.BAND.report*1.6,x=d=>+((Math.max(-M,Math.min(M,d))+M)/(2*M)*100).toFixed(1); // the track: -M … +M of the deal zone
@@ -1099,7 +1103,7 @@ function verdict({deal,price,sell,loot,me,grades,sign}){
   const money=deal?`<div class="cl2">${T.map((t,i)=>`<div><span>${CEM[i]||'📜'} ${h(t.label)}</span><b>${t.value==='yes'?'YES':'NO'}</b></div>`).join('')}</div>
     <div class="money"><div><span>Buyer pays</span><b>${cash(price)}</b></div>${fee?`<div><span>🦉 Auctioneer fee 10%</span><b>− ${cash(fee)}</b></div>`:''}<div class="tt"><span>Seller gets</span><b>${cash(price-fee)}</b></div></div>`:'';
   $('#veil').innerHTML=`<div class="paper lotc" id="lotc" style="--ven:${ven.c}"><span class="rib">🤝 DEAL ${no}</span>
-    <div class="loot">${loot.svg}<span>${h(loot.name)}${q(sliceTip(loot))}</span></div>
+    <div class="loot">${loot.svg}<span>${h(loot.name)}${q(sliceTip(loot))}</span></div>${other?`<small class="pp">SELLER ${sell?'YOU':h(other)} · BUYER ${sell?h(other):'YOU'}</small>`:''}
     ${evalHtml}<p class="why" id="why">${ref&&(st!=='normal'||!deal)?why:''}</p>${money}
     <div class="acts" id="acts">${deal?`<button class="cta gavelb" id="sign">🤝 CONFIRM</button>${ref&&D.overturn?'<button class="cta go" id="overturn">✋ OVERTURN · RENEGOTIATE</button>':''}<small id="kline"></small>`
       :'<button class="cta" id="sign">OK</button>'}</div>
@@ -1231,7 +1235,7 @@ $('#start').onclick=async()=>{
   if(onchain)onchain.deal=deal;rules.opened=true;
   // the referee's verdict comes before anything is signed: the lot card (verdict()) with the confirm gavel; no benchmark, no card
   const sign=()=>{$('#seeC').hidden=$('#again').hidden=false;$('#seeC').click()};
-  if(rules.benchmark&&Number.isFinite(rules.benchmark.mid))verdict({deal,price:deal?best.price:null,sell,loot,me,grades:grades(deal?CHARS[best.who].name:best?CHARS[best.who].name:'Rivals'),sign});else sign();
+  if(rules.benchmark&&Number.isFinite(rules.benchmark.mid))verdict({deal,other:(best&&R[best.who]||rivals[0])?.owner,price:deal?best.price:null,sell,loot,me,grades:grades(deal?CHARS[best.who].name:best?CHARS[best.who].name:'Rivals'),sign});else sign();
   busy=false;
 };
 addEventListener('keydown',e=>{
