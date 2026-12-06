@@ -1,4 +1,4 @@
-# Moment ↔ Auction Arena: the Arena side
+# Moment ↔ Bargain Arena (formerly Auction Arena): the Arena side
 
 Moment provides identity, keeps an external contract index and sends fixed synthetic ticket events. The Arena runs the
 negotiation, keeps the contract text, collects both confirmations and executes on Hedera. This file describes what the
