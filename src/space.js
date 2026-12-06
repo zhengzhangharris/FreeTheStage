@@ -31,7 +31,7 @@ const r10 = p => Math.round(p / 10) * 10;
 // a sealed price: a number, snapped into the mechanism menu's domain ($10–$1,000 in $10 steps, Solver.DOMAIN)
 const price = v => { if (!Number.isFinite(Number(v))) throw new Error('bad number'); return Solver.clampPrice(v); };
 
-function space({ dir, table = Q.table(), window = 10000, now = Date.now, rnd = Math.random, samples = false, botWait = 20000 } = {}) {
+function space({ dir, table = Q.table(), window = 10000, now = Date.now, rnd = Math.random, samples = false, botWait = 20000, hold = 0 } = {}) {
   const file = dir && path.join(dir, 'users.json');
   const users = new Map(), listings = new Map(), games = new Map();
   let seq = 0, demo = false;
@@ -91,14 +91,16 @@ function space({ dir, table = Q.table(), window = 10000, now = Date.now, rnd = M
   const needChamp = u => { if (!CHAMPS[u.champ]) throw new Error('pick your champ first'); };
   function sell(u, b) {
     needChamp(u);
-    if (orderOf(u)) throw new Error('you already have an order');
+    const old = orderOf(u);
+    if (old && (old.seller !== u.id || old.status !== 'open')) throw new Error('you already have an order');
     const img = /^\/uploads\/[0-9a-f]{64}\.jpg$/.test(b.loot?.img || '') ? b.loot.img : null, slice = sliceOf(b.loot?.slice);
     if (slice && slice.payout > Solver.DOMAIN.max) throw new Error('that slice is expected to pay more than $1,000: pick a smaller share or a shorter run');
     const loot = { key: 'custom', name: cut(b.loot?.name, 40) || 'Mystery slice', desc: slice ? sliceText(slice) : cut(b.loot?.desc, 140), details: cut(b.loot?.details, 280), img, ...(slice && { slice }) };
     const clauses = (Array.isArray(b.clauses) ? b.clauses : Clauses.DEFAULTS).slice(0, Clauses.MAX).map(c => ({ label: cut(c?.label, 40) || 'Untitled clause', def: 'no' }));
     const floor = price(b.floor), goal = Math.max(floor, price(b.goal));
-    const l = { id: id('l'), seller: u.id, loot, clauses, scene: cut(b.scene, 8), kind: slice?.kind || (KINDS.includes(b.kind) ? b.kind : 'performance'), at: now(), status: 'open', bids: new Map(), timer: null, game: null,
-      sealed: { goal, floor, picks: picksOf(b.picks, clauses.length), obj: b.obj === 'seller' ? 'seller' : 'fair', ref: b.ref !== false, ext: extOf(b.ext) } };
+    const sealed = { goal, floor, picks: picksOf(b.picks, clauses.length), obj: b.obj === 'seller' ? 'seller' : 'fair', ref: b.ref !== false, ext: extOf(b.ext) };
+    if (old) { Object.assign(old, { sealed }, !old.bids.size && { loot, scene: cut(b.scene, 8), kind: slice?.kind || old.kind }); old.hold = 0; clearTimeout(old.timer); old.timer = null; if (old.bids.size) schedule(old); return old; }
+    const l = { id: id('l'), seller: u.id, loot, clauses, scene: cut(b.scene, 8), kind: slice?.kind || (KINDS.includes(b.kind) ? b.kind : 'performance'), at: now(), status: 'open', bids: new Map(), timer: null, game: null, sealed };
     listings.set(l.id, l);
     if (demo && !u.bot) botsBid(l);
     return l;
@@ -128,7 +130,8 @@ function space({ dir, table = Q.table(), window = 10000, now = Date.now, rnd = M
   const notes = new Map(), note = (uid, text) => notes.set(uid, text);
   let onMatch = () => {};
   // the referee matches a listing `window` ms after its first bid (or at once when the seller says go)
-  function schedule(l) { if (!l.timer) { l.due = now() + window; l.timer = setTimeout(() => referee(l), window); } }
+  // after a no deal the listing is back on sale: matching holds a little so both sides can adjust their briefs first
+  function schedule(l) { if (!l.timer) { const w = Math.max(window, (l.hold || 0) - now()); l.due = now() + w; l.timer = setTimeout(() => referee(l), w); } }
 
   // Matching (demo mode): everyone who bid is matched, nothing is filtered. Clauses: the seller's pick stands; where the
   // seller doesn't care, the buyers' majority stands (a tie takes the default). Ranges that don't overlap still negotiate
@@ -144,7 +147,7 @@ function space({ dir, table = Q.table(), window = 10000, now = Date.now, rnd = M
     return out;
   }
   function referee(l) {
-    clearTimeout(l.timer); l.timer = null;
+    clearTimeout(l.timer); l.timer = null; l.hold = 0;
     if (l.status !== 'open') return null;
     const sealed = l.sealed, C0 = cast([l.seller, ...l.bids.keys()]);
     const kept = [...l.bids].filter(([uid]) => C0[uid]), ch = uid => C0[uid];
@@ -205,7 +208,14 @@ function space({ dir, table = Q.table(), window = 10000, now = Date.now, rnd = M
   }
   const expire = g => { if (g.confirm?.status === 'waiting') g.confirm.status = 'expired'; return g; };
   const go = u => { const l = orderOf(u); if (l && l.seller === u.id && l.bids.size) return referee(l); return null; };
-  const finish = g => { g.done = true; listings.get(g.listing).status = 'closed'; if (users.get(g.seller).bot) setTimeout(restock, 3000).unref?.(); };
+  // a deal closes the listing; a no deal puts it back on sale with no bids, so either side can adjust and try again
+  function finish(g) {
+    g.done = true;
+    const l = listings.get(g.listing), bot = users.get(g.seller).bot;
+    if (g.result && !g.result.deal) { l.status = 'open'; l.game = null; l.bids.clear(); l.hold = now() + hold; if (demo && !bot) botsBid(l); }
+    else l.status = 'closed';
+    if (bot) setTimeout(restock, 3000).unref?.();
+  }
 
   // A contract record as one participant keeps it: the item, price, counterpart, clauses, venue, the verdict against the
   // fair (SPE) price from their own side, the status and the on-chain proof. Their own limit is theirs to see; the other
@@ -285,7 +295,7 @@ function space({ dir, table = Q.table(), window = 10000, now = Date.now, rnd = M
     const l = orderOf(u), g = l?.game ? games.get(l.game) : [...games.values()].reverse().find(x => x.seller === u.id || x.buyers.includes(u.id));
     const own = l && (l.seller === u.id ? { role: 'sell', listing: l.id, ...l.sealed, loot: l.loot, clauses: l.clauses } : { role: 'buy', listing: l.id, ...l.bids.get(u.id), loot: l.loot, clauses: l.clauses });
     return { user: { handle: u.handle, champ: u.champ, moment: !!u.iss }, order: own || null, status: l ? (l.status === 'open' ? 'waiting' : 'playing') : 'none',
-      bidders: l && l.seller === u.id ? l.bids.size : null, due: l?.timer ? l.due : null, game: g && !(g.done && g.seen?.has(u.id)) ? g.id : null, note: notes.get(u.id) || null };
+      bidders: l && l.seller === u.id ? l.bids.size : null, due: l?.timer ? l.due : null, game: g && !(g.done && g.seen?.has(u.id) && !(g.confirm?.status === 'waiting' && g.confirm.need.includes(u.id) && !g.confirm.got.includes(u.id))) ? g.id : null, note: notes.get(u.id) || null };
   }
   // one game as one participant sees it: their own side, the counterparts, public moves; prices of the protocols, the
   // benchmark and the envelopes only once the game is over (they are revealed on-chain then)

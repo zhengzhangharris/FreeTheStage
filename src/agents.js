@@ -28,9 +28,9 @@ const r10 = p => Math.round(p / 10) * 10;
 
 // delegation range = spending limit. Out-of-range offers are clamped and the event is recorded.
 function guard(price, lo, hi) {
-  const p = Math.round(price);
-  if (p < lo) return { price: lo, guard: 'clamped', asked: p };
-  if (p > hi) return { price: hi, guard: 'clamped', asked: p };
+  const a = Math.round(price), p = r10(a);
+  if (p < lo) return { price: lo, guard: 'clamped', asked: a };
+  if (p > hi) return { price: hi, guard: 'clamped', asked: a };
   return { price: p, guard: 'ok' };
 }
 

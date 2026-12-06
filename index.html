@@ -526,6 +526,7 @@ input[type=range]::-moz-range-thumb{width:24px;height:24px;border-radius:50%;bac
     <button class="cta go" id="send">PUT IT ON SALE</button>
   </section>
   <section class="deck" id="spaceP" hidden>
+    <button class="cta go" id="dealBtn" hidden>🤝 BACK TO MY DEAL · CONFIRM IT</button>
     <div class="step"><h2 id="spCount">ON SALE</h2><div id="spList"></div></div>
     <p class="hint note" id="spNote" hidden></p>
     <button class="cta" id="sellBtn">＋ SELL</button>
@@ -979,6 +980,7 @@ async function poll(){
       $('#goBtn').hidden=!(sellr&&me.bidders)||playing;
       if(!$('#spaceP').hidden)show('waitP');
     }else if(!$('#waitP').hidden)show('spaceP');
+    SV.meGame=me.game;$('#dealBtn').hidden=!(me.game&&me.game===SV.skip&&me.status!=='playing');
     if(me.game&&!busy&&me.game!==SV.skip)return enterGame(me.game);
   }catch(err){if(err===401){SV.user=null;formUI();show('st1');return}}
   SV.t=setTimeout(poll,2000);
@@ -1059,7 +1061,7 @@ $('#recBack').onclick=()=>{show('spaceP');poll()};
 $('#recList').onclick=e=>{const b=e.target.closest('[data-rec]');if(b)record(SV.records[+b.dataset.rec])};
 $('#cancelBtn').onclick=()=>api('cancel',{}).then(()=>{SV.order=null;show('spaceP');poll()},()=>{});
 $('#goBtn').onclick=()=>api('go',{}).then(poll,()=>{});
-$('#watchBtn').onclick=()=>{if(busy||!SV.meGame)return;SV.skip=null;clearTimeout(SV.t);enterGame(SV.meGame)};
+$('#dealBtn').onclick=$('#watchBtn').onclick=()=>{if(busy||!SV.meGame)return;SV.skip=null;clearTimeout(SV.t);enterGame(SV.meGame)};
 // home, from any screen: a game in progress keeps going on the server (its result goes to MY CONTRACTS)
 function stopShow(){epoch++;busy=false;SV.skip=SV.game?.id??SV.skip;tip(null);$('#veil').hidden=true;$('#veil').innerHTML='';$('#standNote').hidden=true;clearStage();stage.classList.remove('no-ref');stage.classList.add('in-lobby');lobby()}
 $('#homeBtn').onclick=()=>{

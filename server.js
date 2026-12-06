@@ -24,7 +24,7 @@ if (process.env.OPENAI_API_KEY) {
 }
 const hcs = decisionLog(), chain = makeChain(), nft = chain && contractNft();
 const DATA = process.env.ARENA_DATA || path.join(__dirname, 'data');
-const space = makeSpace({ dir: DATA, window: +process.env.MATCH_WINDOW_MS || 10000, samples: process.env.ARENA_SAMPLES !== '0', botWait: +process.env.ARENA_BOT_WAIT_MS || 20000 });
+const space = makeSpace({ dir: DATA, window: +process.env.MATCH_WINDOW_MS || 10000, samples: process.env.ARENA_SAMPLES !== '0', botWait: +process.env.ARENA_BOT_WAIT_MS || 20000, hold: +process.env.ARENA_HOLD_MS || 45000 });
 // Moment: login (OIDC), the contract index sync and the demo ticket events. Without its config the nickname login stays on.
 const M = momentConfig();
 const C = makeContracts({ dir: DATA, publicUrl: M.publicUrl, momentIssuer: M.login?.issuer ?? null, env: M.env });

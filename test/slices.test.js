@@ -75,3 +75,29 @@ test('a Moment user who leaves the name blank gets a tag of their own, not "gues
   assert.match(u.handle, /^moment-[0-9a-f]{4}$/);
   assert.notStrictEqual(u.handle, v.handle);
 });
+
+test('a no deal puts the slice back on sale: the seller adjusts the same listing, the buyer bids on it again', () => {
+  const S = space({ window: 1e9, hold: 1e6 }), a = S.login('mark', 'nuo'), b = S.login('bill', 'gu');
+  const l = S.sell(a, { loot: { name: 'Midnight Loft Sessions', slice }, floor: 400, goal: 560, picks: ['no', 'no'] });
+  S.bid(b, { listing: l.id, goal: 180, cap: 200, picks: ['yes', 'no'] });
+  const g = S.go(a);
+  g.result = { deal: false, price: null }; S.finish(g);
+  assert.deepStrictEqual([l.status, l.bids.size, l.game, S.viewMe(a).status, S.viewMe(b).order], ['open', 0, null, 'waiting', null]);
+  assert.strictEqual(S.viewSpace(b).listings.find(x => x.id === l.id).joined, false, 'the buyer sees it on sale again');
+  assert.strictEqual(S.sell(a, { loot: { name: 'Another name', slice }, floor: 300, goal: 420, picks: ['no', 'no'], ref: false }), l, 'the same listing, not a second one');
+  assert.deepStrictEqual([l.sealed.floor, l.sealed.goal, l.sealed.ref, l.loot.name], [300, 420, false, 'Another name']);
+  S.bid(b, { listing: l.id, goal: 400, cap: 540, picks: ['yes', 'no'] });
+  assert.throws(() => S.sell(b, { loot: { name: 'x', slice }, floor: 100, goal: 200 }), /already have an order/);
+  S.sell(a, { loot: { name: 'Third name', slice }, floor: 310, goal: 420 });
+  assert.deepStrictEqual([l.loot.name, l.sealed.floor], ['Another name', 310], 'with a bid in, only the brief changes');
+  const g2 = S.go(a);
+  assert.deepStrictEqual([g2.buyers, g2.brief.floor], [[b.id], 310]);
+  g2.result = { deal: true, price: 400 }; S.finish(g2);
+  assert.strictEqual(l.status, 'closed');
+  for (const x of S.listings.values()) clearTimeout(x.timer);
+});
+
+test('agents move in $10 steps', () => {
+  const { guard } = require('../src/agents.js');
+  assert.deepStrictEqual([guard(523, 300, 600), guard(9999, 300, 600)], [{ price: 520, guard: 'ok' }, { price: 600, guard: 'clamped', asked: 9999 }]);
+});
