@@ -74,7 +74,7 @@ function momentLogin({ issuer, clientId, clientSecret, resource, publicUrl, scop
   async function start({ back } = {}) {
     sweep();
     const m = await discover(), state = rand(), nonce = rand(), verifier = rand(48);
-    pending.set(state, { verifier, nonce, at: now(), back: /^\/contracts\/[0-9a-f-]{36}(\?version=\d{1,6})?$/.test(back || '') ? back : null });
+    pending.set(state, { verifier, nonce, at: now(), back: /^\/(sell|contracts|bid\/[\w-]{1,24}|game\/[\w-]{1,24}|contracts\/[0-9a-f-]{36}(\?version=\d{1,6})?)$/.test(back || '') ? back : null });
     const q = new URLSearchParams({ response_type: 'code', client_id: clientId, redirect_uri: redirectUri, scope, state, nonce,
       code_challenge: b64u(crypto.createHash('sha256').update(verifier).digest()), code_challenge_method: 'S256', ...(resource && { resource }) });
     return { url: `${m.authorization_endpoint}?${q}`, state };

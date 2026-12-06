@@ -448,7 +448,7 @@ input[type=range]::-moz-range-thumb{width:24px;height:24px;border-radius:50%;bac
 .why:empty,#kline:empty,#fees:empty{display:none}
 .no-ref #host,.no-ref .stand,.no-ref .b-ref{display:none}
 /* desktop: stage on the left, controls in a side panel */
-.top{display:flex;flex-direction:column;align-items:center;gap:8px}
+.top{display:flex;flex-direction:column;align-items:center;gap:8px}.top h1{cursor:pointer}
 .mode{font:400 13px var(--display);padding:6px 14px;border-radius:99px;background:var(--panel2);color:var(--cream);border:2px solid var(--line);box-shadow:0 3px 0 #1a2247}
 .mode.on{border-color:var(--mint);color:var(--mint)}
 .home{font:400 13px var(--display);padding:6px 14px;border-radius:99px;background:var(--gold);color:#4a2a00;border:2px solid #a86a10;box-shadow:0 3px 0 #1a2247;cursor:pointer;letter-spacing:.04em}
@@ -799,7 +799,7 @@ function watch(){
   clearTimeout(watch.t);const o=onchain;if(!o?.key)return;
   api('run?key='+o.key).then(r=>{if(o!==onchain)return;Object.assign(o,r);renderChain();renderBox();renderVerdict();if(!o.done||(box?.rev!=null&&!o.txs.some(t=>t.label.startsWith('Moment'))))watch.t=setTimeout(watch,2500)},e=>{if(e!=='no run')watch.t=setTimeout(watch,5000)});
 }
-if(location.protocol.startsWith('http'))api('health').then(h=>{srv=h;const m=$('#mode');m.textContent=`LIVE AGENTS · ${h.ai.split(" ")[0].toUpperCase()}${h.chain?' · HEDERA':''}`;m.classList.add('on');agentUI();SV.user=h.user;if(SV.user?.champ){S.me=SV.user.champ;champTiles();seat();lobby()}formUI();afterLogin()},()=>{});
+if(location.protocol.startsWith('http'))api('health').then(h=>{srv=h;const m=$('#mode');m.textContent=`LIVE AGENTS · ${h.ai.split(" ")[0].toUpperCase()}${h.chain?' · HEDERA':''}`;m.classList.add('on');agentUI();SV.user=h.user;if(SV.user?.champ){S.me=SV.user.champ;champTiles();seat();lobby()}formUI();afterLogin();route()},()=>{});
 (function init(){
   mood('host','idle');
   AGENTS.forEach((id,i)=>world.insertAdjacentHTML('beforeend',`<div class="char agent" id="c-${id}" style="--d:${i}"></div>`));
@@ -860,7 +860,14 @@ const say4=ev=>ev.map(e=>{
 /* ---------- flow ---------- */
 const PANELS=['st1','st4','spaceP','recP','waitP','rulesP','live'];
 // the stage is for the champ pick and the bargaining; the lobby and the forms stay plain
-const show=id=>{tip(null);PANELS.forEach(p=>$('#'+p).hidden=p!==id);$('#homeBtn').hidden=[SV.user?.champ?'spaceP':'st1','waitP'].includes(id);stage.hidden=['st4','spaceP','recP','waitP'].includes(id)};
+// Addresses (only with the server): / is the lobby (or the login), /sell, /bid/<listing>, /game/<game>, /contracts, and
+// /contracts/<id> for one contract. show() keeps the address in step with the screen; back, forward and a refresh go
+// through route(), which opens the screen an address names.
+const ROUTED=location.protocol.startsWith('http'),KPATH=/^\/contracts\/[0-9a-f-]{36}$/;
+let routing=0,cur='st1';
+const urlOf=id=>id==='st4'?(SV.listing?'/bid/'+SV.listing.id:'/sell'):id==='recP'?'/contracts':id==='rulesP'||id==='live'?(brief?.live&&SV.game?'/game/'+SV.game.id:null):id==='st1'?null:'/';
+const sync=id=>{const u=urlOf(id);if(ROUTED&&srv.ok&&u&&u!==location.pathname&&!KPATH.test(location.pathname))history[routing?'replaceState':'pushState'](null,'',u)};
+const show=id=>{cur=id;sync(id);tip(null);PANELS.forEach(p=>$('#'+p).hidden=p!==id);$('#homeBtn').hidden=[SV.user?.champ?'spaceP':'st1','waitP'].includes(id);stage.hidden=['st4','spaceP','recP','waitP'].includes(id)};
 const toStage=()=>stage.scrollIntoView({behavior:'smooth',block:'start'});
 const MOVE={hard:['HMPH!','#5f7fa8','mad'],soft:['PLEASE?','#ff8fb0','hop'],bluff:['BIG TALK!','#ff9a3c','puff'],echo:['ME TOO!','#3fb57d','hop'],snipe:['ZAP!','#7d5fe0','dash']};
 function clearStage(){
@@ -956,7 +963,7 @@ $('#enter').onclick=async()=>{
     else if(!SV.user.champ){if(!$('#handle').value.trim()){$('#loginErr').hidden=false;$('#loginErr').textContent='Type the name the other side will see.';return $('#handle').focus()}
       SV.user=(await api('profile',{handle:$('#handle').value,champ:S.me})).user}
   }catch(err){return alert(err)}
-  enterSpace();
+  $('#loginErr').hidden=true;location.pathname==='/'?enterSpace():route();
 };
 function enterSpace(){
   SV.listing=null;S.me=SV.user.champ;seat();lobby();stage.classList.add('in-lobby');formUI();show(SV.order?'waitP':'spaceP');poll();
@@ -966,7 +973,7 @@ const card=(l,btn)=>`<div class="lcard${l.mine?' mine':''}">${art(l.loot)}<div><
 async function poll(){
   clearTimeout(SV.t);if(!SV.user||($('#spaceP').hidden&&$('#waitP').hidden))return;
   try{
-    const [sp,me]=await Promise.all([api('space'),api('me')]),c=sp.counts;SV.space=sp;SV.order=me.order;if(me.order)SV.last=me.order;
+    const [sp,me]=await Promise.all([api('space'),api('me')]),c=sp.counts;SV.space=sp;SV.order=me.order;if(me.order){SV.last=me.order;sessionStorage.setItem('last',JSON.stringify(me.order))}
     const n=sp.listings.length,html=sp.listings.map(l=>card(l,l.mine?'<span class="chip">YOURS</span>':me.order?'':`<button class="cta" data-bid="${l.id}">BID</button>`)).join('')||'<p class="hint">Nothing on sale yet. Tap ＋ SELL.</p>';
     $('#spCount').innerHTML=`ON SALE · ${n}<span class="who">${h(at(me.user.handle))}</span>`;$('#wCount').textContent=`${n} on sale · ${c.online} logged in`;
     if(poll.html!==html){poll.html=html;tip(null);$('#spList').innerHTML=html}
@@ -985,10 +992,37 @@ async function poll(){
   }catch(err){if(err===401){SV.user=null;formUI();show('st1');return}}
   SV.t=setTimeout(poll,2000);
 }
-$('#spList').onclick=e=>{const b=e.target.closest('[data-bid]');if(!b||busy)return;
-  const l=SV.space.listings.find(x=>x.id===b.dataset.bid);SV.listing=l;S.role='buy';
-  S.clauses=l.clauses.map(label=>({label,def:'no'}));S.picks=['yes','no'].slice(0,S.clauses.length);prices(true);formUI();show('st4');scrollTo(0,0)};
-$('#sellBtn').onclick=()=>{SV.listing=null;S.role='sell';S.clauses=Clauses.DEFAULTS.map(c=>({...c}));S.picks=S.clauses.map(()=>'no');sliceUI();prices(true);formUI();show('st4');scrollTo(0,0)};
+function openBid(l){SV.listing=l;S.role='buy';S.clauses=l.clauses.map(label=>({label,def:'no'}));S.picks=['yes','no'].slice(0,S.clauses.length);prices(true);formUI();show('st4');scrollTo(0,0)}
+function openSell(){SV.listing=null;S.role='sell';S.clauses=Clauses.DEFAULTS.map(c=>({...c}));S.picks=S.clauses.map(()=>'no');sliceUI();prices(true);formUI();show('st4');scrollTo(0,0)}
+$('#spList').onclick=e=>{const b=e.target.closest('[data-bid]');if(b&&!busy)openBid(SV.space.listings.find(x=>x.id===b.dataset.bid))};
+$('#sellBtn').onclick=openSell;
+// open the screen the address names (on load, back and forward). Not logged in: the login first, the address is kept.
+async function route(){
+  if(!ROUTED||!srv.ok)return;
+  const p=location.pathname,m=/^\/(bid|game)\/([\w-]+)$/.exec(p)||[],inGame=brief?.live&&SV.game&&['rulesP','live'].includes(cur);
+  if(inGame&&m[1]==='game'&&m[2]===SV.game.id)return;
+  if(inGame){if(!leaveOK())return history.forward();stopShow();SV.game=null}
+  routing++;
+  try{
+    if(!SV.user?.champ){
+      if(p!=='/'){$('#momentBtn').href='/auth/moment/start?back='+encodeURIComponent(p+(KPATH.test(p)?location.search:''));$('#loginErr').hidden=false;$('#loginErr').textContent='Log in to continue.'}
+      stage.classList.add('in-lobby');formUI();return show('st1');
+    }
+    $('#veil').hidden=true;const lobbyNow=t=>{if(t)SV.lost=t;SV.listing=null;if(!KPATH.test(p))history.replaceState(null,'','/');enterSpace()};
+    if(p==='/'||KPATH.test(p))return enterSpace();
+    if(p==='/contracts')return records();
+    const me=await api('me');SV.order=me.order;if(me.order)SV.last=me.order;
+    if(p==='/sell')return me.order?lobbyNow():(S.me=SV.user.champ,stage.classList.add('in-lobby'),openSell());
+    if(m[1]==='bid'){const sp=await api('space'),l=sp.listings.find(x=>x.id===m[2]);SV.space=sp;
+      return l&&!l.mine&&!me.order?(S.me=SV.user.champ,stage.classList.add('in-lobby'),openBid(l)):lobbyNow(me.order?null:'That slice is not on sale any more. Pick another one.')}
+    if(m[1]==='game'){const g=await api('game?id='+m[2]).catch(()=>null),c=g?.confirm;
+      if(!g)return lobbyNow('That bargain is not here any more.');
+      if(g.done&&!(c?.status==='waiting'&&c.party&&!c.mine)){history.replaceState(null,'','/contracts');return records()} // over: its result is in MY CONTRACTS
+      SV.skip=null;S.me=SV.user.champ;seat();return enterGame(g.id)}
+    lobbyNow();
+  }catch(err){if(err===401){SV.user=null;formUI();show('st1')}}finally{routing--}
+}
+if(ROUTED)addEventListener('popstate',()=>{$('#sheet').hidden=true;route()});
 /* ---------- my contracts: this user's own records only (the server keeps one per game they played in) ---------- */
 const REC={confirmed:['SIGNED ✓','ok'],waiting:['WAITING FOR CONFIRM','warn'],overturned:['OVERTURNED','bad'],void:['VOID · NOBODY CONFIRMED','void'],'no deal':['NO DEAL','void'],lost:['WENT TO ANOTHER BUYER','void'],playing:['PLAYING','warn']};
 const recArt=r=>art({img:r.item.img,name:r.item.name,slice:r.slice});
@@ -1038,7 +1072,7 @@ async function openContract(id,version,again){clearTimeout(openContract.t);
     ${v.status==='confirmed'&&v.sync.status==='synced'?'<button class="cta go" id="demoK">🎟️ RUN MOMENT DEMO SALES</button>':''}
     ${['rejected','conflict','retrying','needs_consent'].includes(v.sync.status)?'<button class="cta alt" id="retryK">↻ RETRY THE SYNC</button>':''}
     <button class="cta alt" id="reK">↻ REFRESH</button><button class="cta" id="closeD">CLOSE</button></div>`;
-  $('#sheet').hidden=false;$('#closeD').onclick=()=>{$('#sheet').hidden=true;if(location.pathname!=='/')history.replaceState(null,'','/')};
+  $('#sheet').hidden=false;$('#closeD').onclick=()=>{$('#sheet').hidden=true;if(KPATH.test(location.pathname)){history.replaceState(null,'','/');sync(cur)}};
   $('#reK').onclick=()=>openContract(id,v.version,1);
   // keep watching while something is on its way: the sync, a requested demo event, or its execution
   const moving=['pending','retrying'].includes(v.sync.status)||v.runs.some(r=>!r.events.length&&r.dispatch?.status!=='failed'&&Date.now()-r.at<60e3)||evs.some(e=>['received','retrying'].includes(e.status));
@@ -1056,7 +1090,7 @@ function afterLogin(){
   $('#momentBtn').href='/auth/moment/start?back='+encodeURIComponent(location.pathname+(q.get('version')?'?version='+(+q.get('version')):''));
   $('#loginErr').hidden=false;$('#loginErr').textContent='Log in to open this contract. Only its two parties can see it.';
 }
-$('#logoutBtn').onclick=()=>api('logout',{}).then(()=>{SV.user=null;SV.order=SV.game=null;clearTimeout(SV.t);formUI();show('st1')},()=>{});
+$('#logoutBtn').onclick=()=>api('logout',{}).then(()=>{SV.user=null;SV.order=SV.game=null;clearTimeout(SV.t);formUI();show('st1');if(ROUTED)history.replaceState(null,'','/')},()=>{});
 $('#recBack').onclick=()=>{show('spaceP');poll()};
 $('#recList').onclick=e=>{const b=e.target.closest('[data-rec]');if(b)record(SV.records[+b.dataset.rec])};
 $('#cancelBtn').onclick=()=>api('cancel',{}).then(()=>{SV.order=null;show('spaceP');poll()},()=>{});
@@ -1064,10 +1098,15 @@ $('#goBtn').onclick=()=>api('go',{}).then(poll,()=>{});
 $('#dealBtn').onclick=$('#watchBtn').onclick=()=>{if(busy||!SV.meGame)return;SV.skip=null;clearTimeout(SV.t);enterGame(SV.meGame)};
 // home, from any screen: a game in progress keeps going on the server (its result goes to MY CONTRACTS)
 function stopShow(){epoch++;busy=false;SV.skip=SV.game?.id??SV.skip;tip(null);$('#veil').hidden=true;$('#veil').innerHTML='';$('#standNote').hidden=true;clearStage();stage.classList.remove('no-ref');stage.classList.add('in-lobby');lobby()}
-$('#homeBtn').onclick=()=>{
+// leaving a live game (HOME, the title, the back button) asks first while it still needs you
+function leaveOK(){
   const g=SV.game,c=g?.confirm,inGame=brief?.live&&g&&!($('#rulesP').hidden&&$('#live').hidden&&$('#veil').hidden);
-  if(inGame&&!g.done&&!confirm('Leave this game? The agents keep bargaining without you watching. The result goes to MY CONTRACTS.'))return;
-  if(inGame&&c?.status==='waiting'&&c.party&&!c.mine&&!confirm('Leave without confirming? A deal nobody confirms in time is void.'))return;
+  if(inGame&&!g.done&&!confirm('Leave this game? The agents keep bargaining without you watching. The result goes to MY CONTRACTS.'))return false;
+  return !(inGame&&c?.status==='waiting'&&c.party&&!c.mine&&!confirm('Leave without confirming? A deal nobody confirms in time is void.'));
+}
+$('header h1').onclick=()=>$('#homeBtn').click();
+$('#homeBtn').onclick=()=>{
+  if(!leaveOK())return;
   stopShow();if(SV.user?.champ){SV.listing=SV.order=SV.game=null;return enterSpace()}formUI();show('st1');
 };
 // no deal: back to the form with the same slice and the last brief, to change the numbers or the picks and bargain again.
@@ -1096,7 +1135,7 @@ async function seal(){
 // a match: replay the referee's step on stage with the counterparts the server matched, then the rounds as they happen
 async function enterGame(id){
   busy=true;clearTimeout(SV.t);let g;try{g=await api('game?id='+id)}catch{busy=false;return}
-  const o=SV.order||SV.last||{};SV.game=g;S.me=g.me;if(g.scene)stage.className=stage.className.replace(/sc-\w+/,'sc-'+g.scene);
+  const o=SV.order||SV.last||JSON.parse(sessionStorage.getItem('last')||'{}');SV.game=g;S.me=g.me;if(g.scene)stage.className=stage.className.replace(/sc-\w+/,'sc-'+g.scene);
   brief={live:true,role:g.role,me:g.me,goal:o.goal,floor:g.role==='sell'?o.floor:o.cap,loot:g.loot,obj:g.rules.objective,ref:g.rules.referee!==false,picks:o.picks,clauses:g.rules.clauses};
   busy=false;stage.classList.remove('in-lobby');
   const st=g.own&&g.own!==g.me;$('#standNote').hidden=!st;if(st)$('#standNote').textContent=`${CHARS[g.own].name} is already in this game, so your agent appears as ${CHARS[g.me].name} this time.`;

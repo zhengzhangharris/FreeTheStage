@@ -54,6 +54,7 @@ async function payReferee(g) {
   if (r.ruling?.error) console.error(`ruling for ${agent}: ${r.ruling.error}`);
   if (!r.simulated) hcs?.submit({ n: key, agent, act: 'fee', amount, to: PAY_TO, tx: r.tx ?? null, ...(!r.paid && { unpaid: r.error }) }, agent);
 }
+const PAGE = /^\/(sell|contracts|bid\/[\w-]{1,24}|game\/[\w-]{1,24}|contracts\/[0-9a-f-]{36})$/; // the page's own addresses (index.html route())
 const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8' };
 const send = (res, code, body, type = 'application/json', head = {}) => { res.writeHead(code, { 'content-type': type, ...head }); res.end(type === 'application/json' ? JSON.stringify(body) : body); };
 const readJson = req => new Promise((ok, no) => { let b = '', big = false; req.on('data', c => { if (big) return; b += c; if (b.length > 1e6) { big = true; b = ''; no(new Error('request too large')); } }); req.on('end', () => { try { ok(JSON.parse(b || '{}')); } catch (e) { no(e); } }); });
@@ -273,7 +274,7 @@ http.createServer(async (req, res) => {
     }
     // static: only the page, its scripts and uploaded loot photos, never .env or anything else in the folder
     // a contract's permanent link: the page itself; it asks the API, which answers only the contract's parties
-    if (req.method === 'GET' && /^\/contracts\/[0-9a-f-]{36}$/.test(p)) // <base>: the page's scripts load from the root, not /contracts/
+    if (req.method === 'GET' && PAGE.test(p)) // every screen's address serves the page; <base>: its scripts load from the root
       return send(res, 200, fs.readFileSync(path.join(__dirname, 'index.html'), 'utf8').replace('<head>', '<head><base href="/">'), TYPES['.html'], { 'cache-control': 'no-store' });
     const file = p === '/' ? 'index.html' : p.slice(1);
     if (req.method === 'GET' && (file === 'index.html' || /^src\/[\w-]+\.js$/.test(file))) return send(res, 200, fs.readFileSync(path.join(__dirname, file)), TYPES[path.extname(file)]);
