@@ -1018,7 +1018,7 @@ function record(r){
 $('#recBtn').onclick=records;
 /* ---------- a contract: its permanent link (/contracts/<id>?version=N), for its two parties only ---------- */
 // four separate facts, never merged: both sides confirmed · the index is on Moment · Moment's demo event arrived · it ran on Hedera
-const SYNC={synced:['ON BOTH MOMENT ACCOUNTS','ok'],pending:['SYNCING…','warn'],retrying:['RETRYING','warn'],not_queued:['AFTER BOTH CONFIRM','void'],not_linked:['ARENA ONLY · NOT BOTH ON MOMENT','void'],rejected:['MOMENT REFUSED IT','bad'],conflict:['CONFLICT ON MOMENT','bad']};
+const SYNC={synced:['ON MOMENT','ok'],needs_consent:['LOG IN WITH MOMENT AGAIN TO ALLOW SYNC','bad'],pending:['SYNCING…','warn'],retrying:['RETRYING','warn'],not_queued:['AFTER BOTH CONFIRM','void'],not_linked:['ARENA ONLY · NOBODY LOGGED IN WITH MOMENT','void'],rejected:['MOMENT REFUSED IT','bad'],conflict:['CONFLICT ON MOMENT','bad']};
 async function openContract(id,version,again){clearTimeout(openContract.t);
   let v;try{v=await api(`contracts/${id}${version?'?version='+(+version):''}`)}catch(err){$('#sheet').innerHTML=`<div class="recd"><h3>📜 CONTRACT</h3><p class="hint">${err===401?'Log in to open this contract.':'This contract is not yours to see, or it does not exist. Only its two parties can open it.'}</p><button class="cta" id="closeD">OK</button></div>`;$('#sheet').hidden=false;$('#closeD').onclick=()=>$('#sheet').hidden=true;return}
   const B=v.body,K=KIND[v.kind]||KIND.performance,row=(k,x)=>`<div><b>${k}</b><span>${x}</span></div>`,evs=v.runs.flatMap(r=>r.events),last=evs[evs.length-1];
@@ -1034,9 +1034,9 @@ async function openContract(id,version,again){clearTimeout(openContract.t);
     <div class="rcard">${row('YOU',v.you==='seller'?'Seller':'Buyer')}${row('VERSION',`v${v.version}${v.latest>v.version?` (latest is v${v.latest})`:''}`)}
       ${row('CLAUSES',B.clauses.length?B.clauses.map(x=>`${h(x.label)}: ${x.value.toUpperCase()}`).join('<br>'):'None')}${row('PROTOCOL',Solver.describe({firstMover:B.protocol.first_mover,mode:B.protocol.mode,rounds:B.protocol.rounds}))}
       ${row('SHA-256',`<span class="hashl">${v.terms_sha256}</span>`)}${row('LINK',`<span class="hashl">${h(v.url)}</span>`)}</div>
-    <p class="hint">The full text stays on the Arena. Moment keeps only an index (who, kind, version, this hash, who confirmed when). Ticket events here are synthetic demo data, not real sales.</p>
+    <p class="hint">The full text stays on the Arena. Moment keeps a summary, this link, the hash and who confirmed when. Ticket events here are synthetic demo data, not real sales.</p>
     ${v.status==='confirmed'&&v.sync.status==='synced'?'<button class="cta go" id="demoK">🎟️ RUN MOMENT DEMO SALES</button>':''}
-    ${['rejected','conflict','retrying'].includes(v.sync.status)?'<button class="cta alt" id="retryK">↻ RETRY THE SYNC</button>':''}
+    ${['rejected','conflict','retrying','needs_consent'].includes(v.sync.status)?'<button class="cta alt" id="retryK">↻ RETRY THE SYNC</button>':''}
     <button class="cta alt" id="reK">↻ REFRESH</button><button class="cta" id="closeD">CLOSE</button></div>`;
   $('#sheet').hidden=false;$('#closeD').onclick=()=>{$('#sheet').hidden=true;if(location.pathname!=='/')history.replaceState(null,'','/')};
   $('#reK').onclick=()=>openContract(id,v.version,1);
@@ -1147,7 +1147,7 @@ function verdict({deal,price,sell,loot,me,grades,sign,other}){
   const lot=$('#lotc'),note=t=>{$('#why').innerHTML=t};
   // the exact contract this gavel confirms: its version and hash, and where its index goes once both sides confirm
   let K=null;const kline=async()=>{const g=await api('game?id='+SV.game.id).catch(()=>null);K=g?.contract;const e=$('#kline');if(!K||!e)return;
-    e.innerHTML=`📜 Contract v${K.version} · <span class="hashl">${K.terms_sha256.slice(0,12)}…</span>${q(`Confirming signs this exact ${(KIND[K.kind]||KIND.performance).name.toLowerCase()} contract${onchain?', pays the seller from escrow on Hedera and mints the contract NFT':''}. Nothing is final before both sides confirm. Then its index syncs to both parties’ Moment accounts${SV.user?.moment?'':' (you are not logged in with Moment, so it stays on the Arena)'}.`)}`};
+    e.innerHTML=`📜 Contract v${K.version} · <span class="hashl">${K.terms_sha256.slice(0,12)}…</span>${q(`Confirming signs this exact ${(KIND[K.kind]||KIND.performance).name.toLowerCase()} contract${onchain?', pays the seller from escrow on Hedera and mints the contract NFT':''}. Nothing is final before both sides confirm. Then a summary and its link go to Moment’s agreements for each side logged in with Moment${SV.user?.moment?'':' (you are not, so your side stays on the Arena)'}.`)}`};
   if(brief.live&&deal)kline();
   const gavel=async()=>{lot.insertAdjacentHTML('beforeend',`<i class="gavelfx">${ref?'🔨':'🤝'}</i>`);await sleep(420);lot.classList.add('hit');quake();
     const s=lot.querySelector('.stampv');if(s){s.classList.remove('ok','bad','wow','warn','void');s.classList.add('sold');s.textContent=deal?'DEAL!':'SEALED'}await sleep(900)};
