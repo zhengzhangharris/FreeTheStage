@@ -212,7 +212,7 @@ h1{font-size:34px;color:var(--gold);text-shadow:0 3px 0 var(--wood);text-align:c
   font:500 4.4cqw/1.2 var(--body);animation:pop .25s ease-out;transform-origin:var(--o,20% 100%)}
 .bubble::after{content:"";position:absolute;top:100%;left:var(--t,20%);border:2.2cqw solid transparent;border-top-color:var(--dark)}
 .bubble b{color:var(--coral);font-family:var(--display);font-weight:400}
-.b-me{left:20cqw;bottom:43%;--t:8%}.b-riv{right:4cqw;bottom:67%;--t:66%;--o:80% 100%}.b-ref{left:2cqw;bottom:66%;max-width:37cqw;--t:86%;--o:90% 100%}
+.b-me{left:20cqw;bottom:43%;--t:8%}.b-riv{right:4cqw;bottom:67%;--t:66%;--o:80% 100%}.b-ref{right:3cqw;top:19cqw;max-width:40cqw;--t:12%;--o:10% 100%}
 .burst{position:absolute;translate:-50% -50%;rotate:var(--r,-8deg);font:400 7cqw var(--display);color:#fff;padding:6cqw 8cqw;background:var(--c,var(--coral));
   clip-path:var(--star);animation:burst .95s ease-out forwards;-webkit-text-stroke:1cqw var(--dark);paint-order:stroke fill;white-space:nowrap;z-index:2}
 .burst.big{font-size:13cqw;padding:10cqw 12cqw}
@@ -451,6 +451,7 @@ input[type=range]::-moz-range-thumb{width:24px;height:24px;border-radius:50%;bac
 .top{display:flex;flex-direction:column;align-items:center;gap:8px}
 .mode{font:400 13px var(--display);padding:6px 14px;border-radius:99px;background:var(--panel2);color:var(--cream);border:2px solid var(--line);box-shadow:0 3px 0 #1a2247}
 .mode.on{border-color:var(--mint);color:var(--mint)}
+.home{font:400 13px var(--display);padding:6px 14px;border-radius:99px;background:var(--gold);color:#4a2a00;border:2px solid #a86a10;box-shadow:0 3px 0 #1a2247;cursor:pointer;letter-spacing:.04em}
 .rcard a{color:#a8431e;font-weight:600}
 @media (hover:hover){.tile:not([aria-pressed="true"]):hover{background:#38457f;border-color:var(--line)}.cta:hover{filter:brightness(1.08)}.cta:not(:active):hover{transform:translateY(-2px)}}
 @media (min-width:900px) and (orientation:landscape){
@@ -467,7 +468,7 @@ input[type=range]::-moz-range-thumb{width:24px;height:24px;border-radius:50%;bac
 </style>
 
 <div class="wrap">
-  <header class="top"><h1>BARGAIN ARENA</h1><span class="mode" id="mode">OFFLINE DEMO</span></header>
+  <header class="top"><h1>BARGAIN ARENA</h1><span class="mode" id="mode">OFFLINE DEMO</span><button type="button" class="home" id="homeBtn" hidden>🏠 HOME</button></header>
 
   <div class="stage sc-concert in-lobby" id="stage">
     <div class="shk"><div class="sway"><div class="world" id="world">
@@ -537,6 +538,7 @@ input[type=range]::-moz-range-thumb{width:24px;height:24px;border-radius:50%;bac
   <section class="deck" id="waitP" hidden>
     <div class="step"><h2 id="wTitle">SEALED ✓</h2><p id="wTxt"></p><p class="hint" id="wCount"></p></div>
     <button class="cta go" id="goBtn" hidden>START NOW</button>
+    <button class="cta go" id="watchBtn" hidden>▶ WATCH THE BARGAIN</button>
     <button class="cta alt" id="cancelBtn">CANCEL MY ORDER</button>
   </section>
   <section class="deck" id="rulesP" hidden>
@@ -544,12 +546,14 @@ input[type=range]::-moz-range-thumb{width:24px;height:24px;border-radius:50%;bac
     <div class="rcard" id="rules" hidden></div>
     <button class="cta go" id="start" hidden>▶ WATCH THE BARGAIN</button>
     <button class="cta alt" id="back" hidden>CHANGE MY ORDER</button>
+    <button class="cta go" data-retry id="retry2" hidden>✏️ ADJUST MY BRIEF · TRY AGAIN</button>
     <button class="cta alt" id="restart" hidden>NEW DEAL</button>
   </section>
   <section class="deck" id="live" hidden>
     <ul id="log"></ul>
     <button class="cta alt" id="spd">SPEED ×1</button>
     <button class="cta" id="seeC" hidden>SHOW THE CONTRACT</button>
+    <button class="cta go" data-retry id="retry" hidden>✏️ ADJUST MY BRIEF · TRY AGAIN</button>
     <button class="cta alt" id="again" hidden>NEW DEAL</button>
   </section>
 </div>
@@ -558,8 +562,8 @@ input[type=range]::-moz-range-thumb{width:24px;height:24px;border-radius:50%;bac
 
 <script src="src/solver.js"></script><script src="src/judge.js"></script><script src="src/agents.js"></script><script src="src/clauses.js"></script><script src="src/agent-ids.js"></script>
 <script>
-let speed=1;
-const $=s=>document.querySelector(s), sleep=ms=>new Promise(r=>setTimeout(r,ms/speed));
+let speed=1,epoch=0;
+const $=s=>document.querySelector(s), sleep=ms=>{const e=epoch;return new Promise(r=>setTimeout(()=>e===epoch&&r(),ms/speed))};
 const rnd=(a,b)=>a+Math.random()*(b-a), pick=a=>a[Math.random()*a.length|0], r10=p=>Math.round(p/10)*10;
 const cash=p=>'$'+p.toLocaleString('en-US');
 document.documentElement.style.setProperty('--star','polygon('+[...Array(24)].map((_,i)=>{const a=i/24*6.283,r=i%2?36:50;return `${50+r*Math.cos(a)}% ${50+r*Math.sin(a)}%`}).join(',')+')');
@@ -855,7 +859,7 @@ const say4=ev=>ev.map(e=>{
 /* ---------- flow ---------- */
 const PANELS=['st1','st4','spaceP','recP','waitP','rulesP','live'];
 // the stage is for the champ pick and the bargaining; the lobby and the forms stay plain
-const show=id=>{tip(null);PANELS.forEach(p=>$('#'+p).hidden=p!==id);stage.hidden=['st4','spaceP','recP','waitP'].includes(id)};
+const show=id=>{tip(null);PANELS.forEach(p=>$('#'+p).hidden=p!==id);$('#homeBtn').hidden=[SV.user?.champ?'spaceP':'st1','waitP'].includes(id);stage.hidden=['st4','spaceP','recP','waitP'].includes(id)};
 const toStage=()=>stage.scrollIntoView({behavior:'smooth',block:'start'});
 const MOVE={hard:['HMPH!','#5f7fa8','mad'],soft:['PLEASE?','#ff8fb0','hop'],bluff:['BIG TALK!','#ff9a3c','puff'],echo:['ME TOO!','#3fb57d','hop'],snipe:['ZAP!','#7d5fe0','dash']};
 function clearStage(){
@@ -921,7 +925,7 @@ async function present(getFound,getRules){
     <div><b>RULES</b><span>${Solver.describe(P)}${q(how)}</span></div>${ref?`<div><b>GOAL</b><span>${OBJ[rules.objective].em} ${goal}</span></div><div><b>FEE</b><span>10% of the deal${q('Only if there is a deal. The seller, who invited the auctioneer, pays it once both sides confirm.')}</span></div><button class="cta alt det" data-details>🔍 DETAILS</button>`:`<div><b>FEE</b><span>None${q('No auctioneer was invited: standard rules, no evaluation of the deal, no fee.')}</span></div>`}`
     :`<h3>NO DEAL POSSIBLE</h3><p class="announce">🚫 ${K?clashTxt+'. Nobody negotiates a price until a party changes its pick':'the seller’s lowest price is above the buyer’s highest'}.</p>`;
   $('#rules').hidden=$('#start').hidden=false;$('#back').hidden=!!brief.live;
-  $('#restart').hidden=!!P;if(!P)$('#start').hidden=true;mood('host','idle');busy=false;
+  $('#restart').hidden=$('#retry2').hidden=!!P;$('#restart').textContent=brief.live?'BACK TO THE SPACE':'NEW DEAL';if(!P)$('#start').hidden=true;mood('host','idle');busy=false;
   onchain=null;box=null;if(P&&brief.live){const g=SV.game;setTimeout(()=>{if(SV.game===g&&!busy&&!$('#rulesP').hidden)$('#start').click()},4500)}
   if(brief.live&&SV.game.chainKey){
     onchain={key:SV.game.chainKey};$('#rules').insertAdjacentHTML('beforeend','<div><b>ON-CHAIN</b><span id="seal"></span></div>');renderChain();watch();
@@ -947,7 +951,7 @@ function formUI(){
 $('#enter').onclick=async()=>{
   if(busy)return;if(!srv.ok){S.role='sell';formUI();stage.classList.remove('in-lobby');show('st4');return}
   try{
-    if(!SV.user){if(!(srv.login||{dev:true}).dev)return $('#momentBtn').click();SV.user=(await api('login',{handle:$('#handle').value,champ:S.me})).user}
+    if(!SV.user){if(!(srv.login||{dev:true}).dev)return $('#momentBtn').click();if(!$('#handle').value.trim()){$('#loginErr').hidden=false;$('#loginErr').textContent='Type the name the other side will see.';return $('#handle').focus()}SV.user=(await api('login',{handle:$('#handle').value,champ:S.me})).user}
     else if(!SV.user.champ){if(!$('#handle').value.trim()){$('#loginErr').hidden=false;$('#loginErr').textContent='Type the name the other side will see.';return $('#handle').focus()}
       SV.user=(await api('profile',{handle:$('#handle').value,champ:S.me})).user}
   }catch(err){return alert(err)}
@@ -968,13 +972,14 @@ async function poll(){
     $('#spNote').hidden=!(me.note||SV.lost);$('#spNote').textContent=me.note||SV.lost||'';
     if(me.order){
       const o=me.order,sellr=o.role==='sell';
-      $('#wTitle').textContent=sellr?'ON SALE ✓':'BID IN ✓';
-      $('#wTxt').innerHTML=sellr?(me.bidders?`<b>${me.bidders} bid${me.bidders===1?'':'s'}</b> on ${h(o.loot.name)}.${me.due?` Bargaining starts in ${Math.max(0,Math.ceil((me.due-Date.now())/1000))} s.`:''}`:`${h(o.loot.name)} is on sale. Waiting for a bid… If nobody bids soon, a sample buyer steps in.`)
+      const playing=me.status==='playing';SV.meGame=me.game;$('#cancelBtn').hidden=playing;$('#watchBtn').hidden=!(playing&&me.game);
+      $('#wTitle').textContent=playing?'BARGAINING…':sellr?'ON SALE ✓':'BID IN ✓';
+      $('#wTxt').innerHTML=playing?`Your agent is bargaining for <b>${h(o.loot.name)}</b>. The result goes to 📜 MY CONTRACTS.`:sellr?(me.bidders?`<b>${me.bidders} bid${me.bidders===1?'':'s'}</b> on ${h(o.loot.name)}.${me.due?` Bargaining starts in ${Math.max(0,Math.ceil((me.due-Date.now())/1000))} s.`:''}`:`${h(o.loot.name)} is on sale. Waiting for a bid… If nobody bids soon, a sample buyer steps in.`)
         :`Your agent is about to bargain for <b>${h(o.loot.name)}</b>.`;
-      $('#goBtn').hidden=!(sellr&&me.bidders);
+      $('#goBtn').hidden=!(sellr&&me.bidders)||playing;
       if(!$('#spaceP').hidden)show('waitP');
     }else if(!$('#waitP').hidden)show('spaceP');
-    if(me.game&&!busy)return enterGame(me.game);
+    if(me.game&&!busy&&me.game!==SV.skip)return enterGame(me.game);
   }catch(err){if(err===401){SV.user=null;formUI();show('st1');return}}
   SV.t=setTimeout(poll,2000);
 }
@@ -1054,6 +1059,31 @@ $('#recBack').onclick=()=>{show('spaceP');poll()};
 $('#recList').onclick=e=>{const b=e.target.closest('[data-rec]');if(b)record(SV.records[+b.dataset.rec])};
 $('#cancelBtn').onclick=()=>api('cancel',{}).then(()=>{SV.order=null;show('spaceP');poll()},()=>{});
 $('#goBtn').onclick=()=>api('go',{}).then(poll,()=>{});
+$('#watchBtn').onclick=()=>{if(busy||!SV.meGame)return;SV.skip=null;clearTimeout(SV.t);enterGame(SV.meGame)};
+// home, from any screen: a game in progress keeps going on the server (its result goes to MY CONTRACTS)
+function stopShow(){epoch++;busy=false;SV.skip=SV.game?.id??SV.skip;tip(null);$('#veil').hidden=true;$('#veil').innerHTML='';$('#standNote').hidden=true;clearStage();stage.classList.remove('no-ref');stage.classList.add('in-lobby');lobby()}
+$('#homeBtn').onclick=()=>{
+  const g=SV.game,c=g?.confirm,inGame=brief?.live&&g&&!($('#rulesP').hidden&&$('#live').hidden&&$('#veil').hidden);
+  if(inGame&&!g.done&&!confirm('Leave this game? The agents keep bargaining without you watching. The result goes to MY CONTRACTS.'))return;
+  if(inGame&&c?.status==='waiting'&&c.party&&!c.mine&&!confirm('Leave without confirming? A deal nobody confirms in time is void.'))return;
+  stopShow();if(SV.user?.champ){SV.listing=SV.order=SV.game=null;return enterSpace()}formUI();show('st1');
+};
+// no deal: back to the form with the same slice and the last brief, to change the numbers or the picks and bargain again.
+// A seller lists the slice again; a buyer bids again on the same slice if it is still (or again) on sale.
+async function retry(){
+  const b=brief,l=b.loot,seller=rivals[0]?.owner,sell=b.role==='sell';if(!b)return;
+  stopShow();S.goal=b.goal;S.floor=b.floor;
+  if(sell||!b.live){
+    SV.listing=null;S.role='sell';const sl=l.slice;if(sl){S.kind=sl.kind;S.share=String(sl.share);S.runs=sl.runs;S.est=sl.est}
+    S.name=l.name;$('#sName').value=l.name;if(b.picks?.length===S.clauses.length)S.picks=[...b.picks];if(b.live){S.ref=b.ref;if(b.obj)S.obj=b.obj}
+    sliceUI();prices(false);formUI();show('st4');return scrollTo(0,0);
+  }
+  let L=null;try{L=(await api('space')).listings.find(x=>!x.mine&&x.loot.name===l.name&&(!seller||at(x.seller.handle)===at(seller)))}catch{}
+  if(!L){SV.lost=`${l.name} is not on sale any more. Pick another slice.`;SV.listing=SV.order=SV.game=null;return enterSpace()}
+  SV.listing=L;S.role='buy';S.clauses=L.clauses.map(label=>({label,def:'no'}));S.picks=b.picks?.length===L.clauses.length?[...b.picks]:['yes','no'].slice(0,L.clauses.length);
+  prices(false);formUI();show('st4');scrollTo(0,0);
+}
+document.addEventListener('click',e=>{if(e.target.closest('[data-retry]')&&!busy)retry()});
 // seal the order: the numbers, clause picks and agent endpoint go to the server only
 async function seal(){
   const buy=!!SV.listing,own=extOf();
@@ -1086,8 +1116,8 @@ function verdict({deal,price,sell,loot,me,grades,sign,other}){
   const M=Judge.BAND.report*1.6,x=d=>+((Math.max(-M,Math.min(M,d))+M)/(2*M)*100).toFixed(1); // the track: -M … +M of the deal zone
   const [a,l,r]=[x(-Judge.BAND.report),x(-Judge.BAND.normal),x(Judge.BAND.normal)],[sl,sk]=deal?STAMP[st]:['NO DEAL','void'];
   const ref=rules.referee!==false,fee=ref&&deal?Math.round(price*.1):0,T=rules.terms||[];
-  const pct=D&&Math.round(Math.abs(D.d)*100)+'%',off=`<b>${cash(price)}</b> is ${pct} of the deal zone off tonight’s fair price (${cash(SPE)})`;
-  const why=!deal?`No deal tonight. Tonight’s fair price was <b>${cash(SPE)}</b>.`
+  const pct=D&&Math.round(Math.abs(D.d)*100)+'%',off=deal&&`<b>${cash(price)}</b> is ${pct} of the deal zone off tonight’s fair price (${cash(SPE)})`;
+  const why=!deal?`No deal tonight. Tonight’s fair price was <b>${cash(SPE)}</b>. To try again, move your ${sell?'minimum down':'maximum up'} or change a clause pick.`
     :st==='normal'?`${off}: close to fair, a normal result.`
     :st==='better'?`<b>${cash(price)}</b> beats tonight’s fair price (${cash(SPE)}) by ${pct} of the deal zone. Nice work, ${CHARS[me].name}!`
     :st==='caution'?`${off}, against you. Worth a second look: you may overturn it and send the agents back in.`
@@ -1102,11 +1132,11 @@ function verdict({deal,price,sell,loot,me,grades,sign,other}){
     :deal?`<p class="dealp">${cash(price)}</p>`:'<p class="dealp" style="font-size:30px">NO DEAL</p>';
   const money=deal?`<div class="cl2">${T.map((t,i)=>`<div><span>${CEM[i]||'📜'} ${h(t.label)}</span><b>${t.value==='yes'?'YES':'NO'}</b></div>`).join('')}</div>
     <div class="money"><div><span>Buyer pays</span><b>${cash(price)}</b></div>${fee?`<div><span>🦉 Auctioneer fee 10%</span><b>− ${cash(fee)}</b></div>`:''}<div class="tt"><span>Seller gets</span><b>${cash(price-fee)}</b></div></div>`:'';
-  $('#veil').innerHTML=`<div class="paper lotc" id="lotc" style="--ven:${ven.c}"><span class="rib">🤝 DEAL ${no}</span>
+  $('#veil').innerHTML=`<div class="paper lotc" id="lotc" style="--ven:${ven.c}"><span class="rib">${deal?'🤝 DEAL':'GAME'} ${no}</span>
     <div class="loot">${loot.svg}<span>${h(loot.name)}${q(sliceTip(loot))}</span></div>${other?`<small class="pp">SELLER ${sell?'YOU':h(other)} · BUYER ${sell?h(other):'YOU'}</small>`:''}
     ${evalHtml}<p class="why" id="why">${ref&&(st!=='normal'||!deal)?why:''}</p>${money}
     <div class="acts" id="acts">${deal?`<button class="cta gavelb" id="sign">🤝 CONFIRM</button>${ref&&D.overturn?'<button class="cta go" id="overturn">✋ OVERTURN · RENEGOTIATE</button>':''}<small id="kline"></small>`
-      :'<button class="cta" id="sign">OK</button>'}</div>
+      :'<button class="cta go" data-retry>✏️ ADJUST MY BRIEF · TRY AGAIN</button><button class="cta alt" id="sign">OK</button>'}</div>
     ${ref?`<details class="more"><summary>🔍 How the auctioneer scored it</summary>
       <div class="zone"><div class="bar">${dots}<b class="tro" style="left:${pos(V.mid)}%" title="fair price">🏆</b>${deal?`<b class="pin" style="left:${pos(price)}%" title="the deal">📍</b>`:''}</div></div>
       <p class="legend">⚪ fair price under each other protocol · 🏆 fair price under tonight’s protocol: <b>${cash(V.mid)}</b>${deal?` · 📍 the deal: <b>${cash(price)}</b>`:''}</p>
@@ -1123,7 +1153,7 @@ function verdict({deal,price,sell,loot,me,grades,sign,other}){
   const over=c=>{clearTimeout(follow.t);if(c.status==='confirmed')return sign();
     note(c.status==='overturned'?(c.by==='you'?'✋ Overturned. The agents negotiate again.':'✋ The other side overturned this deal: it was too far from the fair price against them. The agents negotiate again.'):'⌛ Nobody confirmed in time: the deal is void and all escrow is refunded.');
     $('#acts').innerHTML='<button class="cta" id="backS">BACK TO THE SPACE</button>';$('#backS').onclick=()=>{$('#veil').hidden=true;$('#again').click()}};
-  const follow=async()=>{const g=await api('game?id='+SV.game.id).catch(e=>e==='no game'?($('#veil').hidden=true,lost()):null),c=g?.confirm;if($('#lotc')!==lot)return;
+  const follow=async()=>{if($('#lotc')!==lot)return;const g=await api('game?id='+SV.game.id).catch(e=>e==='no game'?($('#veil').hidden=true,lost()):null),c=g?.confirm;if($('#lotc')!==lot)return;
     if(c&&c.status!=='waiting')return over(c);follow.t=setTimeout(follow,2000)};
   if(brief.live&&deal)follow.t=setTimeout(follow,2000);
   $('#sign').onclick=async()=>{
@@ -1143,7 +1173,8 @@ function verdict({deal,price,sell,loot,me,grades,sign,other}){
 }
 
 $('#start').onclick=async()=>{
-  if(busy)return;busy=true;hush();show('live');toStage();$('#log').innerHTML='';$('#seeC').hidden=$('#again').hidden=true;
+  if(busy)return;busy=true;hush();show('live');toStage();$('#log').innerHTML='';$('#seeC').hidden=$('#again').hidden=$('#retry').hidden=true;$('#spd').hidden=false;
+  $('#again').textContent=brief.live?'BACK TO THE SPACE':'NEW DEAL';
   const me=brief.me,ids=rivals.map(r=>r.id),R=Object.fromEntries(rivals.map(r=>[r.id,r])),sell=brief.role==='sell',memo={},I=CHARS[me],loot={...brief.loot,svg:art(brief.loot)},offers={};let best=null,end=null,n=0;
   // intro: VS splash, then your champ turns to face the rivals
   fx(`<div class="l">${svg(me,'happy')}</div><b>VS</b><div class="r" style="--n:${ids.length>1?2:1}">${ids.map(r=>svg(r,'angry')).join('')}</div><p>${h(loot.name)}</p>`,'vs');
@@ -1162,7 +1193,7 @@ $('#start').onclick=async()=>{
       else if(ev.guard==='clamped')log(`🛡 Guardrail: ${CHARS[ev.who].name} tried ${cash(ev.asked)}, held to ${cash(ev.price)} (owner’s range)`).classList.add('grd');
       if(!isMe){await stepUp(R[ev.who],offers[ev.who]?'LAST OFFER '+cash(offers[ev.who]):'Thinking…');glow('riv')}else glow('me');
       if(ev.type==='offer'&&isMe){
-        mine=ev.price;mood(me,'talk');anim(me,'hop');say(me,ev.say);burst(sell?'MY PRICE!':'MY OFFER!','meb','#ffc83d');await sleep(750);
+        mine=ev.price;if(!best)$('#mTxt').textContent=`YOUR ${sell?'ASK':'OFFER'} ${cash(ev.price)} · NO COUNTER YET`;mood(me,'talk');anim(me,'hop');say(me,ev.say);burst(sell?'MY PRICE!':'MY OFFER!','meb','#ffc83d');await sleep(750);
         await fling('$','coinfx','me','riv');sparks('riv');log(`${nm} proposes ${cash(ev.price)}${why}`);await sleep(850);mood(me,'back');
       }else if(ev.type==='offer'){
         const [word,c,a]=MOVE[CHARS[ev.who].style];if(a==='dash')flash();
@@ -1197,8 +1228,8 @@ $('#start').onclick=async()=>{
   }
   const G=rules.benchmark!==undefined&&Judge.grade(rules.benchmark,{price:end.type==='accept'?best.price:null}),my=G&&G[sell?'seller':'buyer'],their=G&&G[sell?'buyer':'seller'];
   const grades=who=>G?`<div class="grades"><small>AGENT GRADES</small><span><i class="g${my}">${my}</i>${I.name}</span><span><i class="g${their}">${their}</i>${who}</span></div>`:'';
-  if(G)log(`GRADES: ${I.name} ${my} · rival ${their}`,1);
-  const deal=end.type==='accept';
+  if(G)log(`GRADES: ${I.name} ${my} · ${CHARS[best?.who??ids[0]]?.name||'the other side'} ${their}`,1);
+  const deal=end.type==='accept';$('#spd').hidden=true;$('#again').hidden=false;$('#retry').hidden=deal;
   if(end.type==='accept'){
     const W=CHARS[best.who];await stepUp(R[best.who],'SHAKES ON '+cash(best.price));
     $('#host').classList.add('bang');mood('host','happy');say('host','Going… going…');await sleep(950);$('#host').classList.remove('bang');
@@ -1230,7 +1261,7 @@ $('#start').onclick=async()=>{
       <div class="duo"><figure>${svg(me,'angry')}<figcaption><small>YOUR CHAMP</small>${I.name}</figcaption></figure><b>✗</b><figure>${svg(best?.who??'host','shock')}<figcaption><small>BEST OFFER</small>${best?CHARS[best.who].name:'Nobody'}</figcaption></figure></div>
       <div class="loot">${loot.svg}${h(loot.name)}</div><div class="coinrow"><div class="coin">${best?cash(best.price):'$0'}</div><div class="seal">VOID</div></div>
       <ul class="terms">${end.type==='sold'?`<li>The seller took another buyer’s offer at ${cash(end.price)}</li><li>Your max stayed private</li>`:`<li>No deal after ${n} rounds</li><li>${I.name} walked away</li><li>Your limit of ${cash(brief.floor)} stayed safe</li>`}</ul>${rules.referee!==false?grades(best?CHARS[best.who].name:'Rivals'):''}
-      ${onchain?'<div class="onchain" id="onchain"></div>':''}<button class="cta" id="closeC">OH WELL</button></div>`;
+      ${onchain?'<div class="onchain" id="onchain"></div>':''}<button class="cta go" data-retry>✏️ ADJUST MY BRIEF · TRY AGAIN</button><button class="cta alt" id="closeC">OH WELL</button></div>`;
   }
   if(onchain)onchain.deal=deal;rules.opened=true;
   // the referee's verdict comes before anything is signed: the lot card (verdict()) with the confirm gavel; no benchmark, no card
