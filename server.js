@@ -87,7 +87,7 @@ function saveUpload(data) {
 // terms JSON (its sha256 is in the settle tx) goes on the HCS log, and the contract NFT points to that message.
 async function runGame(g) {
   const run = chain?.open({ brief: g.brief, rules: g.rules, me: g.me, rivals: g.rivals });
-  g.chainKey = run?.key ?? null;
+  g.chainKey = run?.key ?? null; space.touch();
   const own = ownAgents(g.agents);
   for (const o of Object.values(own)) o.model = externalModel(o.url, o.name, model);
   const routed = req => (own[req.ctx.id]?.model || model)(req), history = [];
@@ -98,33 +98,40 @@ async function runGame(g) {
     hcs?.logRound(run?.key ?? g.id, round, ev, own);
     if (run) chain.bids(run, round, ev);
     history.push(...ev.map(e => ({ round, who: e.who, type: e.type, price: e.price })));
-    g.rounds.push(ev);
+    g.rounds.push(ev); space.touch();
     g.end = ev.find(e => e.type === 'accept' || e.type === 'walk') || null;
     await sleep(+process.env.ROUND_PAUSE_MS || 1500); // the audience watches each round; the next one waits a little
   }
+  conclude(g, run);
+}
+// after the last move: the result, the confirm step for a deal, the record
+function conclude(g, run) {
   const acc = g.end?.type === 'accept' ? g.end : null, winner = acc && (acc.who === g.me ? acc.with : acc.who);
   const grades = grade(g.rules.benchmark, { price: acc ? acc.price : null });
   g.result = { deal: !!acc, price: acc?.price ?? null, winner, grades };
   if (run) chain.finish(run); // the envelopes open and the benchmark is verified while the parties look at the verdict
   // settling (pay or refund, the terms hash, the contract NFT) waits for both deal parties to confirm; a no-deal settles now
-  g.settle = deal => {
-    if (!run) return space.record(g);
-    recordP(g, proofOf(run));
-    chain.settle(run, { winner, deal, price: deal ? acc.price : 0, grades }, async (ok, units, json) => {
-      const id = run.id.toString(), rec = await hcs?.submit(json);
-      if (rec) run.txs.push({ label: 'Full deal terms published on HCS (sha256 stored in the contract)', url: rec.url });
-      if (ok && deal && nft) {
-        run.nft = await nft.mint(`ARENA v7 #${id} ${units}u ${grades.seller}${grades.buyer}${rec ? ` terms:${rec.transactionId}` : ''}`, g.me);
-        run.txs.push(...run.nft.txs);
-      }
-    }).catch(err => run.errors.push(err.message)).then(() => recordP(g, proofOf(run)));
-  };
-  if (acc) { space.awaitConfirm(g); contractOf(g); g.confirm.timer = setTimeout(() => decided(space.expire(g)), CONFIRM_MS); g.confirm.timer.unref?.(); }
+  g.settle = settler(g, run);
+  if (acc) { space.awaitConfirm(g); contractOf(g); g.confirm.due = Date.now() + CONFIRM_MS; g.confirm.timer = setTimeout(() => decided(space.expire(g)), CONFIRM_MS); g.confirm.timer.unref?.(); }
   space.finish(g);
   space.record(g);
   hcs?.logGuards(run?.key ?? g.id, g.rounds);
   decided(g);
 }
+// settling one game: with Hedera the referee pays or refunds on-chain; g.closed marks it done (the game then leaves the saved state)
+const settler = (g, run) => deal => {
+  const { winner, grades, price } = g.result, end = () => { g.closed = true; space.touch(); };
+  if (!run) { space.record(g); return end(); }
+  recordP(g, proofOf(run));
+  chain.settle(run, { winner, deal, price: deal ? price : 0, grades }, async (ok, units, json) => {
+    const id = run.id.toString(), rec = await hcs?.submit(json);
+    if (rec) run.txs.push({ label: 'Full deal terms published on HCS (sha256 stored in the contract)', url: rec.url });
+    if (ok && deal && nft) {
+      run.nft = await nft.mint(`ARENA v7 #${id} ${units}u ${grades.seller}${grades.buyer}${rec ? ` terms:${rec.transactionId}` : ''}`, g.me);
+      run.txs.push(...run.nft.txs);
+    }
+  }).catch(err => run.errors.push(err.message)).then(() => { recordP(g, proofOf(run)); end(); });
+};
 // the deal's durable contract (version 1); demo candidates (bots) confirm it at once, like the game's own confirm
 function contractOf(g) {
   const [seller, buyer] = g.confirm.need.map(uid => space.users.get(uid));
@@ -146,7 +153,22 @@ function decided(g) {
   g.settle(!c ? false : c.status === 'confirmed');
   if (c?.status === 'confirmed') payReferee(g).catch(err => console.error('fee failed:', err.message));
 }
-space.onMatch = g => runGame(g).catch(err => { console.error('game failed:', err.message); space.finish(g); });
+space.onMatch = g => runGame(g).catch(err => { console.error('game failed:', err.message); g.closed = true; space.finish(g); });
+// The live state survives a restart (data/state.json). A game cut short is void: escrow is refunded, the listing goes back on
+// sale with both briefs kept and is matched again. A deal waiting for its confirms keeps waiting; a decided one still settles.
+space.snapOf = g => (chain && g.chainKey ? chain.snap(g.chainKey) : null);
+if (chain) chain.onChange = space.touch;
+for (const g of space.restored) {
+  const run = g.chain && chain ? chain.restore(g.chain) : null, c = g.confirm;
+  delete g.chain; g.settle = settler(g, run);
+  if (g.done && !g.result) { g.closed = true; continue; }
+  if (!g.done && g.end) conclude(g, run); // the last move was already made
+  else if (!g.done) { space.restart(g, { deal: false, price: null, winner: null, grades: grade(g.rules.benchmark, { price: null }) }); space.record(g); decided(g); }
+  else if (c?.status === 'waiting') { c.timer = setTimeout(() => decided(space.expire(g)), Math.max(0, (c.due || 0) - Date.now())); c.timer.unref?.(); }
+  else { g.settle(c?.status === 'confirmed'); if (c?.status === 'confirmed' && !g.fees) payReferee(g).catch(err => console.error('fee failed:', err.message)); }
+}
+if (space.restored.length) console.log(`restored ${space.restored.length} game(s) from the saved state`);
+for (const sig of ['SIGTERM', 'SIGINT']) process.on(sig, () => { space.flush(); process.exit(0); });
 
 http.createServer(async (req, res) => {
   const url = new URL(req.url, 'http://x'), p = url.pathname;

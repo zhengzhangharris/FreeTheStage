@@ -43,6 +43,18 @@ function space({ dir, table = Q.table(), window = 10000, now = Date.now, rnd = M
   try { for (const [uid, list] of Object.entries(JSON.parse(fs.readFileSync(recFile, 'utf8')))) records.set(uid, list); } catch {}
   // ids keep counting after a restart (game ids key the records and the contracts, so they must never repeat)
   for (const list of records.values()) for (const r of list) seq = Math.max(seq, +String(r.game).slice(1) || 0);
+  // the live state, kept on disk: listings with their sealed briefs and bids, games not settled yet, the sample creators
+  const stateFile = dir && path.join(dir, 'state.json'), restored = [];
+  let dirty = null, snapOf = () => null;
+  const dump = () => {
+    const live = [...games.values()].filter(g => !g.closed), keep = new Set(live.map(g => g.listing));
+    return { seq, bots: [...users.values()].filter(u => u.bot).map(({ id, handle, champ }) => ({ id, handle, champ })),
+      listings: [...listings.values()].filter(l => l.status !== 'closed' || keep.has(l.id)).map(({ timer, due, bids, ...l }) => ({ ...l, bids: [...bids] })),
+      games: live.map(({ settle, seen, confirm, ...g }) => ({ ...g, seen: [...(seen || [])], confirm: confirm && (({ timer, ...c }) => c)(confirm), chain: snapOf(g) })) };
+  };
+  const write = () => { dirty = null; fs.mkdirSync(dir, { recursive: true }); fs.writeFileSync(stateFile + '.tmp', JSON.stringify(dump())); fs.renameSync(stateFile + '.tmp', stateFile); };
+  const touch = () => { if (stateFile && !dirty) (dirty = setTimeout(write, 100)).unref?.(); };
+  const flush = () => { if (dirty) { clearTimeout(dirty); write(); } };
   const saveRecords = () => { if (recFile) { fs.mkdirSync(dir, { recursive: true }); fs.writeFileSync(recFile, JSON.stringify(Object.fromEntries(records))); } };
   const save = () => { if (!file) return; fs.mkdirSync(dir, { recursive: true }); fs.writeFileSync(file, JSON.stringify([...users.values()].filter(u => !u.bot).map(({ id, handle, champ, iss, sub }) => ({ id, handle, champ, ...(iss && { iss, sub }) })))); };
   // sessions: sha256(token) -> { uid, exp }; the token itself is only ever in the browser's cookie
@@ -99,9 +111,9 @@ function space({ dir, table = Q.table(), window = 10000, now = Date.now, rnd = M
     const clauses = (Array.isArray(b.clauses) ? b.clauses : Clauses.DEFAULTS).slice(0, Clauses.MAX).map(c => ({ label: cut(c?.label, 40) || 'Untitled clause', def: 'no' }));
     const floor = price(b.floor), goal = Math.max(floor, price(b.goal));
     const sealed = { goal, floor, picks: picksOf(b.picks, clauses.length), obj: b.obj === 'seller' ? 'seller' : 'fair', ref: b.ref !== false, ext: extOf(b.ext) };
-    if (old) { Object.assign(old, { sealed }, !old.bids.size && { loot, scene: cut(b.scene, 8), kind: slice?.kind || old.kind }); old.hold = 0; clearTimeout(old.timer); old.timer = null; if (old.bids.size) schedule(old); return old; }
+    if (old) { Object.assign(old, { sealed }, !old.bids.size && { loot, scene: cut(b.scene, 8), kind: slice?.kind || old.kind }); old.hold = 0; clearTimeout(old.timer); old.timer = null; if (old.bids.size) schedule(old); touch(); return old; }
     const l = { id: id('l'), seller: u.id, loot, clauses, scene: cut(b.scene, 8), kind: slice?.kind || (KINDS.includes(b.kind) ? b.kind : 'performance'), at: now(), status: 'open', bids: new Map(), timer: null, game: null, sealed };
-    listings.set(l.id, l);
+    listings.set(l.id, l); touch();
     if (demo && !u.bot) botsBid(l);
     return l;
   }
@@ -115,13 +127,14 @@ function space({ dir, table = Q.table(), window = 10000, now = Date.now, rnd = M
     const cap = price(b.cap);
     if (!u.bot) { for (const uid of [...l.bids.keys()]) if (users.get(uid).bot) l.bids.delete(uid); clearTimeout(l.timer); l.timer = null; }
     l.bids.set(u.id, { goal: Math.min(cap, price(b.goal)), cap, picks: picksOf(b.picks, l.clauses.length), ext: extOf(b.ext), at: now() });
-    schedule(l);
+    schedule(l); touch();
     return l;
   }
 
   function cancel(u) {
     const l = orderOf(u);
     if (!l || l.status !== 'open') return false;
+    touch();
     if (l.seller === u.id) { l.status = 'closed'; clearTimeout(l.timer); for (const b of l.bids.keys()) note(b, 'The seller took that listing down.'); }
     else l.bids.delete(u.id);
     return true;
@@ -170,7 +183,7 @@ function space({ dir, table = Q.table(), window = 10000, now = Date.now, rnd = M
       brief: { role: 'sell', goal: sealed.goal, floor: sealed.floor, obj: sealed.obj, loot: l.loot, own: sealed.ext, scene: l.scene, kind: l.kind }, me: sc, rivals: kept.map(([uid]) => ch(uid)), cast: C0,
       agents: Object.fromEntries([[sc, { ...CHAMPS[sc], ext: sealed.ext }], ...kept.map(([uid, b]) => [ch(uid), { ...CHAMPS[ch(uid)], goal: b.goal, ext: b.ext }])]) };
     g.at = now(); g.bidsAt = Object.fromEntries(kept.map(([uid, b]) => [uid, { cap: b.cap }]));
-    l.status = 'playing'; l.game = g.id; games.set(g.id, g);
+    l.status = 'playing'; l.game = g.id; games.set(g.id, g); touch();
     onMatch(g);
     return g;
   }
@@ -181,6 +194,7 @@ function space({ dir, table = Q.table(), window = 10000, now = Date.now, rnd = M
   function awaitConfirm(g) {
     const buyer = g.result?.winner && g.buyers.find(uid => champOf(g, uid) === g.result.winner), need = [g.seller, buyer].filter(Boolean);
     const got = need.filter(uid => users.get(uid).bot);
+    touch();
     return (g.confirm = { need, got, status: got.length === need.length ? 'confirmed' : 'waiting', by: null, next: null });
   }
   const sideOf = (g, uid) => (uid === g.seller ? 'seller' : 'buyer');
@@ -195,6 +209,7 @@ function space({ dir, table = Q.table(), window = 10000, now = Date.now, rnd = M
     const g = decide(u, gid), c = g.confirm;
     if (!c.got.includes(u.id)) c.got.push(u.id);
     if (c.need.every(uid => c.got.includes(uid))) c.status = 'confirmed';
+    touch();
     return g;
   }
   function overturn(u, gid) {
@@ -203,16 +218,16 @@ function space({ dir, table = Q.table(), window = 10000, now = Date.now, rnd = M
     c.status = 'overturned'; c.by = u.id;
     const l = listings.get(g.listing); l.status = 'open'; l.game = null;
     for (const uid of c.need) if (uid !== u.id) note(uid, `The ${sideOf(g, u.id)} overturned the deal on “${l.loot.name}”: it was off the fair price against their side. The agents negotiate again.`);
-    c.next = referee(l)?.id ?? null;
+    c.next = referee(l)?.id ?? null; touch();
     return g;
   }
-  const expire = g => { if (g.confirm?.status === 'waiting') g.confirm.status = 'expired'; return g; };
+  const expire = g => { if (g.confirm?.status === 'waiting') g.confirm.status = 'expired'; touch(); return g; };
   const go = u => { const l = orderOf(u); if (l && l.seller === u.id && l.bids.size) return referee(l); return null; };
   // a deal closes the listing; a no deal puts it back on sale with no bids, so either side can adjust and try again
-  function finish(g) {
-    g.done = true;
+  function finish(g, keep) {
+    g.done = true; touch();
     const l = listings.get(g.listing), bot = users.get(g.seller).bot;
-    if (g.result && !g.result.deal) { l.status = 'open'; l.game = null; l.bids.clear(); l.hold = now() + hold; if (demo && !bot) botsBid(l); }
+    if (g.result && !g.result.deal) { l.status = 'open'; l.game = null; if (keep) { if (l.bids.size) schedule(l); } else { l.bids.clear(); l.hold = now() + hold; } if (demo && !bot) botsBid(l); }
     else l.status = 'closed';
     if (bot) setTimeout(restock, 3000).unref?.();
   }
@@ -278,7 +293,7 @@ function space({ dir, table = Q.table(), window = 10000, now = Date.now, rnd = M
     const go = () => {
       if (l.status !== 'open' || people()) return;
       const free = [...users.values()].filter(u => u.bot && !orderOf(u) && u.id !== l.seller).sort(() => rnd() - 0.5).slice(0, 1 + Math.floor(rnd() * 2));
-      free.forEach((u, k) => setTimeout(() => { if (l.status === 'open' && !orderOf(u) && !people()) { const cap = Solver.clampPrice(base * (0.8 + rnd() * 0.25)); l.bids.set(u.id, { goal: r10(cap * 0.8), cap, picks: Clauses.randomPicks(l.clauses.length, rnd), ext: null, at: now() }); schedule(l); } }, 800 + k * 900).unref?.());
+      free.forEach((u, k) => setTimeout(() => { if (l.status === 'open' && !orderOf(u) && !people()) { const cap = Solver.clampPrice(base * (0.8 + rnd() * 0.25)); l.bids.set(u.id, { goal: r10(cap * 0.8), cap, picks: Clauses.randomPicks(l.clauses.length, rnd), ext: null, at: now() }); schedule(l); touch(); } }, 800 + k * 900).unref?.());
     };
     setTimeout(go, botWait).unref?.();
   }
@@ -324,7 +339,25 @@ function space({ dir, table = Q.table(), window = 10000, now = Date.now, rnd = M
       fees: g.fees || [], income: income() };
   }
 
-  return { CHAMPS, users, listings, games, login, loginMoment, profile, logout, sessionId, byToken, sell, bid, cancel, go, referee, finish, awaitConfirm, confirm, overturn, expire, setDemo, viewSpace, viewMe, viewGame, record, viewRecords,
+  // a game cut short by a restart is void: its listing goes back on sale with every sealed brief kept, and is matched again
+  function restart(g, result) {
+    g.result = result;
+    for (const uid of [g.seller, ...g.buyers]) note(uid, 'The server restarted during your bargain. Your brief is kept: the agents start again.');
+    finish(g, true);
+  }
+  try {
+    const s = JSON.parse(fs.readFileSync(stateFile, 'utf8'));
+    seq = Math.max(seq, s.seq || 0);
+    for (const b of s.bots) users.set(b.id, { ...b, bot: true });
+    for (const l of s.listings) if (users.has(l.seller)) listings.set(l.id, { ...l, bids: new Map(l.bids.filter(([uid]) => users.has(uid))), timer: null });
+    for (const g of s.games) if (listings.has(g.listing) && g.buyers.every(uid => users.has(uid))) restored.push(games.set(g.id, { ...g, seen: new Set(g.seen) }).get(g.id));
+    for (const l of listings.values()) {
+      if (l.status === 'playing' && !games.has(l.game)) { l.status = 'open'; l.game = null; }
+      if (l.status === 'open' && l.bids.size) schedule(l);
+    }
+  } catch (err) { if (stateFile && err.code !== 'ENOENT') console.error('state not restored:', err.message); }
+
+  return { restored, restart, touch, flush, set snapOf(f) { snapOf = f; }, CHAMPS, users, listings, games, login, loginMoment, profile, logout, sessionId, byToken, sell, bid, cancel, go, referee, finish, awaitConfirm, confirm, overturn, expire, setDemo, viewSpace, viewMe, viewGame, record, viewRecords,
     set onMatch(f) { onMatch = f; } };
 }
 

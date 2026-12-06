@@ -32,6 +32,7 @@ function chain() {
   const wallets = {}, wallet = id => (wallets[id] ??= new e.Wallet(keyOf(id), provider));
   const as = id => new e.Contract(ADDRESS, ABI, id === 'referee' ? referee : wallet(id));
   const runs = new Map();
+  let onChange = () => {};
 
   const send = async (run, label, fn) => {
     try {
@@ -41,7 +42,7 @@ function chain() {
       return tx;
     } catch (err) {
       run.errors.push(`${label}: ${err.shortMessage || err.message}`);
-    }
+    } finally { onChange(); }
   };
   // jobs for one negotiation run strictly in order; jobs inside one step run in parallel
   const step = (run, fn) => (run.queue = run.queue.then(fn));
@@ -115,6 +116,7 @@ function chain() {
       const b = run.bench;
       if (b.price != null && await send(run, 'Benchmark verified on-chain (spePrice recomputed from the envelopes)',
         () => as('referee').verifyBenchmark(run.id, wallet(b.cp).address, b.price, b.salt))) run.verified = true;
+      run.revealed = true;
     }));
   }
 
@@ -149,7 +151,11 @@ function chain() {
     contract: run.done && run.id != null ? `https://hashscan.io/testnet/contract/${ADDRESS}` : null, nft: run.nft || null,
     terms: { open: run.termsHash, final: run.finalTerms || null } });
 
-  return { ADDRESS, runs, open, bids, finish, settle, revenue, revenueById, status };
+  // a run as plain JSON (kept on disk with its game) and back: after a restart the referee can still settle or refund it
+  const snap = key => { const run = runs.get(key); return run ? (({ queue, finishing, ...r }) => ({ ...r, id: r.id?.toString() ?? null }))(run) : null; };
+  const restore = s => { const run = { ...s, id: s.id == null ? null : BigInt(s.id), queue: Promise.resolve(), ...(s.revealed && { finishing: Promise.resolve() }) }; runs.set(run.key, run); return run; };
+
+  return { ADDRESS, runs, open, bids, finish, settle, revenue, revenueById, status, snap, restore, set onChange(f) { onChange = f; } };
 }
 
 module.exports = { chain };
