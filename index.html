@@ -786,7 +786,7 @@ let srv={};
 const api=(path,body)=>fetch('/api/'+path,body&&{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(body)}).then(async r=>r.ok?r.json():Promise.reject((await r.json().catch(()=>({}))).error||r.status));
 function watch(){
   clearTimeout(watch.t);const o=onchain;if(!o?.key)return;
-  api('run?key='+o.key).then(r=>{if(o!==onchain)return;Object.assign(o,r);renderChain();renderBox();renderVerdict();if(!o.done||(box?.rev!=null&&!o.txs.some(t=>t.label.startsWith('Moment'))))watch.t=setTimeout(watch,2500)},()=>{watch.t=setTimeout(watch,5000)});
+  api('run?key='+o.key).then(r=>{if(o!==onchain)return;Object.assign(o,r);renderChain();renderBox();renderVerdict();if(!o.done||(box?.rev!=null&&!o.txs.some(t=>t.label.startsWith('Moment'))))watch.t=setTimeout(watch,2500)},e=>{if(e!=='no run')watch.t=setTimeout(watch,5000)});
 }
 if(location.protocol.startsWith('http'))api('health').then(h=>{srv=h;const m=$('#mode');m.textContent=`LIVE AGENTS · ${h.ai.split(" ")[0].toUpperCase()}${h.chain?' · HEDERA':''}`;m.classList.add('on');agentUI();SV.user=h.user;if(SV.user?.champ){S.me=SV.user.champ;champTiles();seat();lobby()}formUI();afterLogin()},()=>{});
 (function init(){
@@ -832,10 +832,12 @@ window.ArenaAI={
 
 // agents follow the referee's protocol (src/agents.js). With the local server the model decides and the server enforces
 // the guardrails; offline (or on any server failure) the same protocol code runs here with the scripted agents.
+// the server no longer has this game (it restarted): back to the space; the pending wait never resolves
+const lost=()=>{SV.lost='That game was lost (the server restarted). Start a new one.';busy=false;$('#again').click();return new Promise(()=>{})};
 const NOPE=['No way!','Not even close. Try again!','My boss would faint. NO.'];
 ArenaAI.playRound=async function({brief:b,rules:r,round,me,rivals,memo}){
   memo.history??=[];
-  if(b.live)for(;;){const g=await api('game?id='+SV.game.id).catch(()=>null);if(g){SV.game=g;if(g.rounds[round-1])return say4(g.rounds[round-1]);if(g.done)return []}await sleep(1500)}
+  if(b.live)for(;;){const g=await api('game?id='+SV.game.id).catch(e=>e==='no game'?lost():null);if(g){SV.game=g;if(g.rounds[round-1])return say4(g.rounds[round-1]);if(g.done)return []}await sleep(1500)}
   const args={brief:b,rules:{...r,benchmark:undefined,candidates:undefined,spe:undefined},round,me,rivals,history:memo.history,
     agents:Object.fromEntries([me,...rivals].map(id=>[id,{name:CHARS[id].name,style:CHARS[id].style}]))};
   const ev=await Agents.playRound(args,Agents.scriptedModel);
@@ -952,7 +954,7 @@ async function poll(){
     const head=`${c.total} CANDIDATE${c.total===1?'':'S'} IN THE SPACE`,sub=`${c.sellers} seller${c.sellers===1?'':'s'} · ${c.buyers} buyer${c.buyers===1?'':'s'} · ${c.online} logged in${sp.demo?' · demo candidates on':''}`;
     $('#spCount').textContent=head;$('#spSub').textContent=sub;$('#wCount').textContent=`${head.toLowerCase()} · ${sub}`;
     $('#spList').innerHTML=sp.listings.map(l=>card(l,l.mine||me.order?'':`<button class="cta" data-bid="${l.id}">BID</button>`)).join('')||'<p class="hint">No loot listed yet. Sell something, or add demo candidates.</p>';
-    $('#spNote').hidden=!me.note;$('#spNote').textContent=me.note||'';$('#demoBtn').hidden=sp.demo;
+    $('#spNote').hidden=!(me.note||SV.lost);$('#spNote').textContent=me.note||SV.lost||'';$('#demoBtn').hidden=sp.demo;
     if(me.order){
       const o=me.order,sellr=o.role==='sell';
       $('#wTitle').textContent=sellr?'LISTED · SEALED ✓':'BID SEALED ✓';
@@ -1048,7 +1050,7 @@ $('#goBtn').onclick=()=>api('go',{}).then(poll,()=>{});
 async function seal(){
   const buy=!!SV.listing,own=extOf();
   const b=buy?{listing:SV.listing.id,goal:S.goal,cap:S.floor,picks:S.picks,ext:own}:{loot:lootOf(),clauses:S.clauses,goal:S.goal,floor:S.floor,picks:S.picks,obj:S.obj,ext:own,scene:S.scene,kind:S.kind};
-  try{await api(buy?'bid':'sell',b)}catch(err){alert(err);return enterSpace()}
+  SV.lost=null;try{await api(buy?'bid':'sell',b)}catch(err){alert(err);return enterSpace()}
   clearStage();stage.classList.add('in-lobby');show('waitP');mood(S.me,'happy');poll();
 }
 // a match: replay the referee's step on stage with the counterparts the server matched, then the rounds as they happen
@@ -1109,7 +1111,7 @@ function verdict({deal,price,sell,loot,me,grades,sign}){
   const over=c=>{clearTimeout(follow.t);if(c.status==='confirmed')return sign();
     note(c.status==='overturned'?(c.by==='you'?'✋ Overturned. The agents negotiate again.':'✋ The other side overturned this deal: it was below their own range. The agents negotiate again.'):'⌛ Nobody confirmed in time: the deal is void and all escrow is refunded.');
     $('#acts').innerHTML='<button class="cta" id="backS">BACK TO THE SPACE</button>';$('#backS').onclick=()=>{$('#veil').hidden=true;$('#again').click()}};
-  const follow=async()=>{const g=await api('game?id='+SV.game.id).catch(()=>null),c=g?.confirm;if($('#lotc')!==lot)return;
+  const follow=async()=>{const g=await api('game?id='+SV.game.id).catch(e=>e==='no game'?($('#veil').hidden=true,lost()):null),c=g?.confirm;if($('#lotc')!==lot)return;
     if(c&&c.status!=='waiting')return over(c);follow.t=setTimeout(follow,2000)};
   if(brief.live&&deal)follow.t=setTimeout(follow,2000);
   $('#sign').onclick=async()=>{
@@ -1179,7 +1181,7 @@ $('#start').onclick=async()=>{
   hush();glow();
   end??={who:me,type:'walk',say:'No deal.'};
   if(brief.live){ // the envelopes are open once the server's game is over: the benchmark, the fair prices and the picks
-    let g=SV.game;while(!g?.done){await sleep(1500);g=await api('game?id='+SV.game.id).catch(()=>g)}SV.game=g;Object.assign(rules,g.rules);
+    let g=SV.game;while(!g?.done){await sleep(1500);g=await api('game?id='+SV.game.id).catch(e=>e==='no game'?lost():g)}SV.game=g;Object.assign(rules,g.rules);
   }
   const G=rules.benchmark!==undefined&&Judge.grade(rules.benchmark,{price:end.type==='accept'?best.price:null}),my=G&&G[sell?'seller':'buyer'],their=G&&G[sell?'buyer':'seller'];
   const grades=who=>G?`<div class="grades"><small>AGENT GRADES</small><span><i class="g${my}">${my}</i>${I.name}</span><span><i class="g${their}">${their}</i>${who}</span></div>`:'';
